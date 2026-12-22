@@ -106,7 +106,8 @@ final class OpenDisplaySender {
     private var androidDeclined: Set<String> = []
     /// The last list from the watcher, and when each serial was last in one.
     private var androidScan: [AndroidAccessory.Device] = []
-    private var androidSeenAt: [String: Date] = [:]
+    /// When a listed phone first went missing from a scan; it stays listed for `androidGrace`.
+    private var androidMissingSince: [String: Date] = [:]
     private var sessions: [String: OpenDisplaySession] = [:]
     /// When each key may be dialed again, after a dial that failed.
     private var retryAt: [String: Date] = [:]
@@ -148,11 +149,14 @@ final class OpenDisplaySender {
     /// and reset, so one counts as unplugged only once it has been away for 3 s.
     private func androidSeen() {
         let now = Date()
-        for device in androidScan { androidSeenAt[device.serial] = now }
-        androidSeenAt = androidSeenAt.filter { now.timeIntervalSince($0.value) < Self.androidGrace }
-        let present = androidSeenAt.keys.sorted()
+        let scanned = Set(androidScan.map(\.serial))
+        for serial in androidDevices.map(\.serial) where !scanned.contains(serial) && androidMissingSince[serial] == nil {
+            androidMissingSince[serial] = now
+        }
+        androidMissingSince = androidMissingSince.filter { !scanned.contains($0.key) && now.timeIntervalSince($0.value) < Self.androidGrace }
+        let present = scanned.union(androidMissingSince.keys).sorted()
         androidDeclined.formIntersection(present)
-        if present.count > androidScan.count {
+        if !androidMissingSince.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.androidGrace + 0.1) { [weak self] in
                 guard let self, self.isRunning else { return }
                 self.androidSeen()
@@ -195,7 +199,7 @@ final class OpenDisplaySender {
         usbDevices = []
         androidDevices = []
         androidScan = []
-        androidSeenAt = [:]
+        androidMissingSince = [:]
         onChange?()
     }
 
