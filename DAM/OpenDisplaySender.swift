@@ -108,6 +108,8 @@ final class OpenDisplaySender {
     private var androidScan: [AndroidAccessory.Device] = []
     /// When a listed phone first went missing from a scan; it stays listed for `androidGrace`.
     private var androidMissingSince: [String: Date] = [:]
+    /// Phones that quit while still listed on the network: their listing is from before the quit.
+    private var androidQuitWhileListed: Set<String> = []
     private var sessions: [String: OpenDisplaySession] = [:]
     /// When each key may be dialed again, after a dial that failed.
     private var retryAt: [String: Date] = [:]
@@ -200,6 +202,7 @@ final class OpenDisplaySender {
         androidDevices = []
         androidScan = []
         androidMissingSince = [:]
+        androidQuitWhileListed = []
         onChange?()
     }
 
@@ -300,6 +303,7 @@ final class OpenDisplaySender {
                 }
             }
         }
+        cableReceiversReturned(found)
         guard found.mapValues(\.name) != wifi.mapValues(\.name) || found.count != wifi.count else {
             wifi = found
             return
@@ -495,9 +499,23 @@ final class OpenDisplaySender {
 
     /// An Android receiver that quit on its cable: its phone isn't dialed there again until
     /// unplugged or turned on again.
+    /// A phone whose receiver quit is left alone on its cable, but a receiver that announces itself
+    /// again was opened again: folding a foldable quits it on one screen and opens it on the other.
+    private func cableReceiversReturned(_ found: [String: (name: String, endpoint: NWEndpoint)]) {
+        androidQuitWhileListed.formIntersection(found.keys)
+        for serial in androidDeclined {
+            let key = key(forSerial: serial)
+            guard found[key] != nil, !androidQuitWhileListed.contains(key) else { continue }
+            androidDeclined.remove(serial)
+            odLog.debug("\(self.name(of: key), privacy: .public): the receiver is back; dialed over USB again")
+            retryAt[key] = nil
+        }
+    }
+
     fileprivate func receiverQuitOnCable(_ key: String) {
         guard let serial = serial(of: key) else { return }
         androidDeclined.insert(serial)
+        if wifi[key] != nil { androidQuitWhileListed.insert(key) }
         odLog.debug("\(self.name(of: key), privacy: .public): the receiver quit; not dialed over USB until unplugged")
     }
 

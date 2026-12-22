@@ -64,7 +64,10 @@ network, adb or developer settings are needed, so a VPN on the phone doesn't mat
   accessory mode is reset before the next handshake.
 - **The app quits on the cable (`closing`):** that phone isn't dialed over USB again until it
   is unplugged or turned on again, since each dial opens the app. A brief drop off the bus
-  during a handshake or reset isn't an unplug: one counts only after 3 s away.
+  during a handshake or reset isn't an unplug: one counts only after 3 s away, timed from
+  when it went missing. If the receiver announces itself on the network again afterwards, it
+  was opened again and is dialed over USB at once: folding a foldable sends `closing` from
+  one screen and reopens the app on the other (tested on an Exynos foldable, 2026-12-22).
 - **Like an iPhone on USB:** the entry is keyed by its USB serial until its hello gives the
   receiver's ID, then merges with its Wi-Fi entry. A cable takes a Wi-Fi session over.
 
