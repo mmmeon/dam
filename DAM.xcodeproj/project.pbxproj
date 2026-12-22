@@ -130,6 +130,7 @@
 		1C8B9F037DE70D78D298448D /* WebStreamAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372C7B8E893CD1AC0E6E4C5B /* WebStreamAccess.swift */; };
 		1F1E14BD6C3DA11EBB22BF6F /* OpenDisplaySender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17FA4882FAC63BD4612F54C0 /* OpenDisplaySender.swift */; };
 		052EED12F9424D6C55EB5841 /* OpenDisplayTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6300124031447B685BFFAA17 /* OpenDisplayTransport.swift */; };
+		462201BA38CC9F2384C220DF /* OpenDisplayAccessory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AC1AE0C25C6DB5E279B919E /* OpenDisplayAccessory.swift */; };
 		9B6B561047451DD75A09A753 /* OpenDisplayProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50EE8E2FE70AB3F9AFC37A0 /* OpenDisplayProtocol.swift */; };
 		3AFBEAD2E1BBF03AFA1A8BEC /* MP4FragmenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA07475618CF8DB04DE3FB9 /* MP4FragmenterTests.swift */; };
 		F6E46A746FC7A24D2BD7EE7D /* WebStreamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2056DD5F10F1AC3A231B9ACB /* WebStreamTests.swift */; };
@@ -273,6 +274,7 @@
 		372C7B8E893CD1AC0E6E4C5B /* WebStreamAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebStreamAccess.swift; sourceTree = "<group>"; };
 		17FA4882FAC63BD4612F54C0 /* OpenDisplaySender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplaySender.swift; sourceTree = "<group>"; };
 		6300124031447B685BFFAA17 /* OpenDisplayTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplayTransport.swift; sourceTree = "<group>"; };
+		9AC1AE0C25C6DB5E279B919E /* OpenDisplayAccessory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplayAccessory.swift; sourceTree = "<group>"; };
 		F50EE8E2FE70AB3F9AFC37A0 /* OpenDisplayProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplayProtocol.swift; sourceTree = "<group>"; };
 		3BA07475618CF8DB04DE3FB9 /* MP4FragmenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MP4FragmenterTests.swift; sourceTree = "<group>"; };
 		2056DD5F10F1AC3A231B9ACB /* WebStreamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebStreamTests.swift; sourceTree = "<group>"; };
@@ -402,6 +404,7 @@
 				A327655CF2C53297256286B4 /* WebStream.swift */,
 				372C7B8E893CD1AC0E6E4C5B /* WebStreamAccess.swift */,
 				17FA4882FAC63BD4612F54C0 /* OpenDisplaySender.swift */,
+				9AC1AE0C25C6DB5E279B919E /* OpenDisplayAccessory.swift */,
 				6300124031447B685BFFAA17 /* OpenDisplayTransport.swift */,
 				F50EE8E2FE70AB3F9AFC37A0 /* OpenDisplayProtocol.swift */,
 				EE0CD9E5791F871CE7094055 /* MP4Fragmenter.swift */,
@@ -684,6 +687,7 @@
 				E6043C4BC52D9BAB1E864C77 /* WebStream.swift in Sources */,
 				1C8B9F037DE70D78D298448D /* WebStreamAccess.swift in Sources */,
 				1F1E14BD6C3DA11EBB22BF6F /* OpenDisplaySender.swift in Sources */,
+				462201BA38CC9F2384C220DF /* OpenDisplayAccessory.swift in Sources */,
 				052EED12F9424D6C55EB5841 /* OpenDisplayTransport.swift in Sources */,
 				9B6B561047451DD75A09A753 /* OpenDisplayProtocol.swift in Sources */,
 				66F9582C81ED74C1C1531F5A /* MP4Fragmenter.swift in Sources */,

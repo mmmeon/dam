@@ -25,7 +25,7 @@ mkdir -p ${out:h}
 # What the agent shares with DAM; each builds without the app (see LOGIN_AGENT).
 shared=(
     AppIdentity DAMDefaults AutoConnect LoginAgentSettings
-    OpenDisplaySender OpenDisplayTransport OpenDisplayProtocol OpenDisplayStore
+    OpenDisplaySender OpenDisplayTransport OpenDisplayAccessory OpenDisplayProtocol OpenDisplayStore
     SharedScreenCapture DisplayStreamCapture StreamingDisplayModes DisplayRotation
     MoonlightVideoEncoder KeyFrameRequests H264OneReference HDRMetadata ByteOrder ControlSocketPath
     MoonlightHost MoonlightStream MoonlightRTSP MoonlightProtocol MoonlightCrypto MoonlightFEC MoonlightPairing

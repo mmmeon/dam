@@ -25,9 +25,15 @@ protocol OpenDisplayChannel: AnyObject {
     /// Sends not yet written out.
     var pendingSends: Int { get }
     var transport: OpenDisplayTransport { get }
+    /// How long a dial may take to be ready.
+    var dialTimeout: TimeInterval { get }
     func start()
     func send(_ data: Data)
     func close()
+}
+
+extension OpenDisplayChannel {
+    var dialTimeout: TimeInterval { 5 }
 }
 
 enum OpenDisplayTransport: String {
