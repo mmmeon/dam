@@ -198,7 +198,7 @@ enum LoginAgentInstaller {
     }
 
     /// A new folder only this user can write to, for files root then copies.
-    private static func makeStaging() throws -> URL {
+    static func makeStaging() throws -> URL {
         var template = Array(FileManager.default.temporaryDirectory.appendingPathComponent("dam-loginagent.XXXXXX").path.utf8CString)
         guard let made = mkdtemp(&template) else { throw CocoaError(.fileWriteUnknown) }
         return URL(fileURLWithPath: String(cString: made), isDirectory: true)
@@ -206,7 +206,7 @@ enum LoginAgentInstaller {
 
     /// Runs `script` as root after macOS's administrator dialog, in another process so DAM
     /// isn't held while it is up.
-    private static func runAsRoot(_ script: String, prompt: String, done: @escaping (String?) -> Void) {
+    static func runAsRoot(_ script: String, prompt: String, done: @escaping (String?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("dam-loginagent-\(UUID().uuidString).sh")
             defer { try? FileManager.default.removeItem(at: file) }

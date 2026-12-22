@@ -609,6 +609,71 @@ final class SettingsWindowController: NSWindowController {
         if wasStartup { syncLoginAgent() }
     }
 
+    // MARK: AirDrop's Wi-Fi
+
+    /// What the Wi-Fi row showed, to rebuild the page only when it changes.
+    private var awdlShown = ""
+    private var awdlState: String { "\(AWDLHold.isEnabled) \(AWDLHold.installStatus()) \(AWDLHold.shared.status)" }
+
+    /// "Keep AirDrop's Wi-Fi off while streaming over Wi-Fi", with what it is doing and its
+    /// helper's buttons (AWDLHold.swift).
+    private func awdlControls() -> [NSView] {
+        awdlShown = awdlState
+        weak var box: NSButton?
+        let hold = ClosureButton(title: "Keep AirDrop's Wi-Fi off while streaming over Wi-Fi") { [weak self] _ in
+            let on = box?.state == .on
+            AWDLHold.isEnabled = on
+            if on && AWDLHold.installStatus() != .current {
+                AWDLHold.install { error in self?.awdlDone(error) }
+            } else {
+                self?.awdlHoldDidChange()
+            }
+        }
+        box = hold
+        hold.setButtonType(.switch)
+        hold.font = .systemFont(ofSize: NSFont.systemFontSize)
+        hold.state = AWDLHold.isEnabled ? .on : .off
+        hold.toolTip = "AirDrop, Handoff and Universal Control share the Wi-Fi radio through AWDL, which takes it to other " +
+                       "channels and holds up a stream's frames. While DAM streams over Wi-Fi this keeps AWDL off, so " +
+                       "AirDrop, wireless Sidecar, Universal Control and AirPlay to nearby devices wait until the stream " +
+                       "ends. Never while wireless Sidecar is in use. Needs a helper, installed with an administrator's " +
+                       "password."
+        var buttons: [NSButton] = []
+        let install = AWDLHold.installStatus()
+        if AWDLHold.isEnabled && install != .current {
+            buttons.append(small(ClosureButton(title: install == .notInstalled ? "Install…" : "Update…") { [weak self] _ in
+                AWDLHold.install { error in self?.awdlDone(error) }
+            }))
+        }
+        if install != .notInstalled {
+            buttons.append(small(ClosureButton(title: "Uninstall…") { [weak self] _ in
+                AWDLHold.uninstall { error in self?.awdlDone(error) }
+            }))
+        }
+        let row = NSStackView(views: [smallLabel(AWDLHold.shared.status)] + buttons)
+        row.orientation = .horizontal
+        row.spacing = 6
+        return [hold, row]
+    }
+
+    /// Rebuilds the Streaming General page if the Wi-Fi row would read differently.
+    func awdlHoldDidChange() {
+        guard awdlState != awdlShown else { return }
+        streamingGeneralContent = buildStreamingGeneralTab()
+        if selectedTab == TabID.streamingGeneral { selectTab(TabID.streamingGeneral) }
+    }
+
+    private func awdlDone(_ error: String?) {
+        if let error, error != "cancelled" {
+            let alert = NSAlert()
+            alert.messageText = "DAM's AWDL helper could not be changed"
+            alert.informativeText = error
+            alert.runModal()
+        }
+        awdlShown = ""
+        awdlHoldDidChange()
+    }
+
     // MARK: Login window
 
     /// "Login window: Installed · Screen Recording allowed [Uninstall…]": the agent that shows
@@ -877,6 +942,7 @@ final class SettingsWindowController: NSWindowController {
             ("Displays:", [smallNote("Each stream gets a display at the device's size. Besides the rate a stream asks " +
                                      "for, its display offers the rates picked for streaming displays."), rates]),
         ]
+        groups.append(("Wi-Fi:", awdlControls()))
         if let row = loginWindowRow() { groups.append(("Login Window:", [row])) }
         let form = RoundedBoxView(formGrid(groups), centered: false)
         return scrollingPage([list, form], leftAligned: true, filling: [list, form])

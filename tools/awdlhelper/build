@@ -1,0 +1,46 @@
+#!/bin/zsh
+#
+#  build
+#
+#  Builds DAM's AWDL helper (DAMAWDLHelper/) and signs it, with its identifier, by the
+#  Apple Development identity: the helper and DAM accept only each other signed by the same
+#  team, so an unsigned or ad hoc build installs but never serves.
+#
+#    tools/awdlhelper/build [output [identity]]
+#
+#  output defaults to $TMPDIR/dam-awdlhelper/DAMAWDLHelper. DAM's build runs it into
+#  DAM.app/Contents/MacOS with Xcode's signing identity. Nothing is built when the output is
+#  newer than every source.
+#
+
+set -eu
+setopt pipefail
+
+here=${0:A:h}
+repo=${here:h:h}
+out=${1:-${TMPDIR:-/tmp}/dam-awdlhelper/DAMAWDLHelper}
+identity=${2:-}
+mkdir -p ${out:h}
+
+sources=($repo/DAM/AWDLHoldService.swift $repo/DAMAWDLHelper/*.swift)
+inputs=($sources $repo/DAMAWDLHelper/Info.plist $0)
+if [[ -x $out ]]; then
+    stale=0
+    for input in $inputs; do [[ $input -nt $out ]] && { stale=1; break }; done
+    (( stale )) || { print $out; exit 0 }
+fi
+
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+xcrun swiftc -O -module-name DAMAWDLHelper -target $(uname -m)-apple-macos13.3 \
+    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker $repo/DAMAWDLHelper/Info.plist \
+    -o $out $sources
+
+# Xcode's "-" (ad hoc) can't be trusted by DAM; use the Apple Development identity instead.
+[[ -n $identity && $identity != - ]] || identity=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ { print $2; exit }')
+id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" $repo/DAMAWDLHelper/Info.plist)
+if [[ -n $identity ]]; then
+    codesign --force --options runtime --identifier $id --sign "$identity" $out
+else
+    print -u2 "build: no Apple Development identity; left unsigned, so it won't serve"
+fi
+print $out
