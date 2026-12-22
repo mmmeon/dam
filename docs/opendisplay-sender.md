@@ -44,6 +44,33 @@ to it (decided 2026-10-20: DAM always sends).
   connection; the display waits 10 s for it to come back, then goes.
 - **Rotation:** a new `hello` (debounced 300 ms) resizes the display in place.
 
+## Android over USB (Android Open Accessory)
+
+Android receivers on a cable are reached through Android Open Accessory, as PROTOCOL.md
+section 2 describes it (`DAM/OpenDisplayAccessory.swift`, written from the spec alone). No
+network, adb or developer settings are needed, so a VPN on the phone doesn't matter.
+
+- **Which devices are listed:** a USB device is shown as "Android device on USB" only if it
+  exposes an adb interface (FF/42/01) or an interface named MTP, or if its serial answered
+  before (kept in `dam.opendisplay.androidSerials`). Nothing is sent to it until it is turned
+  on. A dock's USB Ethernet chip drops its link when asked, so others are never asked. A
+  device that stalls `GET_PROTOCOL` isn't asked again until it is plugged in again.
+- **Each dial:** `GET_PROTOCOL`, `SEND_STRING` with OpenDisplay's identity, then `START`. The
+  phone comes back as 18D1:2D00 (2D01 with adb) and opens the receiver app. DAM opens the
+  interface's bulk pair and reads 16 KB at a time. It follows each write that is a multiple of
+  the packet size with a zero-length packet. The dial is ready at the receiver's first bytes,
+  and may take 30 s while the phone asks whether to open the app.
+- **Ending a session:** the phone is reset, which returns it to its normal mode. A phone left in
+  accessory mode is reset before the next handshake.
+- **The app quits on the cable (`closing`):** that phone isn't dialed over USB again until it
+  is unplugged or turned on again, since each dial opens the app. A brief drop off the bus
+  during a handshake or reset isn't an unplug: one counts only after 3 s away, timed from
+  when it went missing. If the receiver announces itself on the network again afterwards, it
+  was opened again and is dialed over USB at once: folding a foldable sends `closing` from
+  one screen and reopens the app on the other (tested on an Exynos foldable, 2026-12-22).
+- **Like an iPhone on USB:** the entry is keyed by its USB serial until its hello gives the
+  receiver's ID, then merges with its Wi-Fi entry. A cable takes a Wi-Fi session over.
+
 ## Tested
 
 `tools/odreceiver` is a stand-in receiver (Bonjour, `hello` of an iPad, pings, `kf`,

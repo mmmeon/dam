@@ -554,3 +554,40 @@ final class OpenDisplayTests: XCTestCase {
         XCTAssertTrue(store.turnedOn.isEmpty)
     }
 }
+
+/// Android Open Accessory (PROTOCOL.md 2): which devices may be asked, and which are accessories.
+final class AndroidAccessoryTests: XCTestCase {
+    private typealias Interface = AndroidAccessory.Interface
+
+    func testAdbOrMTPLooksLikeAndroid() {
+        XCTAssertTrue(AndroidAccessory.looksLikeAndroid([Interface(interfaceClass: 0xFF, subclass: 0x42, protocol: 0x01, name: "ADB Interface")]))
+        XCTAssertTrue(AndroidAccessory.looksLikeAndroid([Interface(interfaceClass: 0x06, subclass: 0x01, protocol: 0x01, name: "MTP")]))
+        // Older kernels.
+        XCTAssertTrue(AndroidAccessory.looksLikeAndroid([Interface(interfaceClass: 0xFF, subclass: 0xFF, protocol: 0x00, name: "MTP")]))
+    }
+
+    /// A dock's Ethernet chip drops its link when asked, and a camera speaks PTP without MTP.
+    func testOtherDevicesAreNotAsked() {
+        XCTAssertFalse(AndroidAccessory.looksLikeAndroid([Interface(interfaceClass: 0xFF, subclass: 0xFF, protocol: 0x00, name: "USB Ethernet")]))
+        XCTAssertFalse(AndroidAccessory.looksLikeAndroid([Interface(interfaceClass: 0x06, subclass: 0x01, protocol: 0x01, name: "PTP Camera")]))
+        XCTAssertFalse(AndroidAccessory.looksLikeAndroid([Interface(interfaceClass: 0x03, subclass: 0, protocol: 0, name: nil)]))
+        XCTAssertFalse(AndroidAccessory.looksLikeAndroid([]))
+    }
+
+    func testAccessoryIDs() {
+        XCTAssertTrue(AndroidAccessory.isAccessory(vendor: 0x18D1, product: 0x2D00))
+        XCTAssertTrue(AndroidAccessory.isAccessory(vendor: 0x18D1, product: 0x2D01))
+        XCTAssertFalse(AndroidAccessory.isAccessory(vendor: 0x18D1, product: 0x4EE1))
+        XCTAssertFalse(AndroidAccessory.isAccessory(vendor: 0x05AC, product: 0x2D00))
+    }
+
+    /// The receiver's accessory filter matches the first two strings.
+    func testIdentity() {
+        XCTAssertEqual(Array(AndroidAccessory.identity.prefix(2)), ["OpenDisplay", "OpenDisplay Receiver"])
+        XCTAssertEqual(AndroidAccessory.identity.count, 6)
+    }
+
+    func testChannelWaitsLongerThanAWiFiDial() {
+        XCTAssertGreaterThan(OpenDisplayAccessoryChannel(serial: "x").dialTimeout, OpenDisplaySession.dialTimeout)
+    }
+}

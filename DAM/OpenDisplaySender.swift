@@ -3,7 +3,8 @@
 //  DAM
 //
 //  DAM as an OpenDisplay sender: it dials the receivers turned on in Settings, over WiFi
-//  (Bonjour) or a cable (usbmuxd), makes a display at the size each one's hello asks for,
+//  (Bonjour) or a cable (usbmuxd for iPhones and iPads, Android Open Accessory for Android,
+//  OpenDisplayAccessory.swift), makes a display at the size each one's hello asks for,
 //  and streams it to that receiver, taking its touches and scrolls as the mouse. A receiver
 //  serves one sender at a time and takes the newest, so DAM dials only receivers turned on.
 //
@@ -98,6 +99,17 @@ final class OpenDisplaySender {
     private var wifi: [String: (name: String, endpoint: NWEndpoint)] = [:]
     private let usbWatcher = Usbmuxd.Watcher()
     private var usbDevices: [Usbmuxd.Device] = []
+    private let androidWatcher = AndroidAccessory.Watcher()
+    private var androidDevices: [AndroidAccessory.Device] = []
+    /// Android devices whose receiver quit while on the cable: each dial there opens the
+    /// app, so they aren't dialed again until unplugged or turned on again (PROTOCOL.md 2).
+    private var androidDeclined: Set<String> = []
+    /// The last list from the watcher, and when each serial was last in one.
+    private var androidScan: [AndroidAccessory.Device] = []
+    /// When a listed phone first went missing from a scan; it stays listed for `androidGrace`.
+    private var androidMissingSince: [String: Date] = [:]
+    /// Phones that quit while still listed on the network: their listing is from before the quit.
+    private var androidQuitWhileListed: Set<String> = []
     private var sessions: [String: OpenDisplaySession] = [:]
     /// When each key may be dialed again, after a dial that failed.
     private var retryAt: [String: Date] = [:]
@@ -122,12 +134,44 @@ final class OpenDisplaySender {
             self.onChange?()
         }
         usbWatcher.start()
+        androidWatcher.changed = { [weak self] devices in
+            guard let self, self.isRunning else { return }
+            self.androidScan = devices
+            self.androidSeen()
+        }
+        androidWatcher.start()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.dialWhatIsOn() }
         RunLoop.main.add(timer, forMode: .common)
         dialTimer = timer
         odLog.debug("sending to OpenDisplay receivers")
         onChange?()
     }
+
+    /// Takes the watcher's last list. A phone leaves the bus for a moment on each handshake
+    /// and reset, so one counts as unplugged only once it has been away for 3 s.
+    private func androidSeen() {
+        let now = Date()
+        let scanned = Set(androidScan.map(\.serial))
+        for serial in androidDevices.map(\.serial) where !scanned.contains(serial) && androidMissingSince[serial] == nil {
+            androidMissingSince[serial] = now
+        }
+        androidMissingSince = androidMissingSince.filter { !scanned.contains($0.key) && now.timeIntervalSince($0.value) < Self.androidGrace }
+        let present = scanned.union(androidMissingSince.keys).sorted()
+        androidDeclined.formIntersection(present)
+        if !androidMissingSince.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.androidGrace + 0.1) { [weak self] in
+                guard let self, self.isRunning else { return }
+                self.androidSeen()
+            }
+        }
+        guard androidDevices.map(\.serial) != present else { return }
+        androidDevices = present.map { AndroidAccessory.Device(serial: $0, isAccessory: false) }
+        odLog.debug("android usb: \(present, privacy: .public)")
+        dialWhatIsOn()
+        onChange?()
+    }
+
+    static let androidGrace: TimeInterval = 3
 
     /// Looks for receivers on the network.
     private func browse() {
@@ -148,12 +192,17 @@ final class OpenDisplaySender {
         browser?.cancel()
         browser = nil
         usbWatcher.stop()
+        androidWatcher.stop()
         dialTimer?.invalidate()
         dialTimer = nil
         for session in sessions.values { session.end(reason: "sending stopped") }
         sessions = [:]
         wifi = [:]
         usbDevices = []
+        androidDevices = []
+        androidScan = []
+        androidMissingSince = [:]
+        androidQuitWhileListed = []
         onChange?()
     }
 
@@ -161,10 +210,10 @@ final class OpenDisplaySender {
     var receivers: [Receiver] {
         let on = store.turnedOn
         var keys = on.union(wifi.keys)
-        for device in usbDevices { keys.insert(key(for: device)) }
+        for serial in cableSerials { keys.insert(key(forSerial: serial)) }
         return keys.map { key in
             var transports: [OpenDisplayTransport] = []
-            if usbDevices.contains(where: { self.key(for: $0) == key }) { transports.append(.usb) }
+            if isOnCable(key) { transports.append(.usb) }
             if wifi[key] != nil { transports.append(.wifi) }
             return Receiver(key: key, name: name(of: key), transports: transports, isOn: on.contains(key),
                             status: status(of: key, on: on.contains(key), found: !transports.isEmpty),
@@ -179,6 +228,7 @@ final class OpenDisplaySender {
         if on {
             retryAt[key] = nil
             failures[key] = nil
+            if let serial = serial(of: key) { androidDeclined.remove(serial) }
             dialWhatIsOn()
         } else if let session = sessions.removeValue(forKey: key) {
             session.end(reason: "turned off")
@@ -196,12 +246,23 @@ final class OpenDisplaySender {
 
     // MARK: Finding
 
-    private func key(for device: Usbmuxd.Device) -> String { store.usbIDs[device.serial] ?? "usb:\(device.serial)" }
+    private func key(forSerial serial: String) -> String { store.usbIDs[serial] ?? "usb:\(serial)" }
+
+    /// The serials of the devices on cables: UDIDs from usbmuxd, USB serials of Android ones.
+    private var cableSerials: [String] { usbDevices.map(\.serial) + androidDevices.map(\.serial) }
+
+    /// The USB serial a receiver is known by on a cable, if it has been on one.
+    private func serial(of key: String) -> String? {
+        key.hasPrefix("usb:") ? String(key.dropFirst(4)) : store.usbIDs.first { $0.value == key }?.key
+    }
+
+    private func isOnCable(_ key: String) -> Bool { cableSerials.contains { self.key(forSerial: $0) == key } }
 
     private func name(of key: String) -> String {
         if let found = wifi[key]?.name { return found }
         if let name = store.names[key] { return name }
-        return key.hasPrefix("usb:") ? "iPhone or iPad on USB" : "Receiver"
+        guard key.hasPrefix("usb:") else { return "Receiver" }
+        return androidDevices.contains { "usb:\($0.serial)" == key } ? "Android device on USB" : "iPhone or iPad on USB"
     }
 
     private func status(of key: String, on: Bool, found: Bool) -> String {
@@ -242,6 +303,7 @@ final class OpenDisplaySender {
                 }
             }
         }
+        cableReceiversReturned(found)
         guard found.mapValues(\.name) != wifi.mapValues(\.name) || found.count != wifi.count else {
             wifi = found
             return
@@ -265,8 +327,9 @@ final class OpenDisplaySender {
         let now = Date()
         for key in store.toDial(hasOwnDisplay: hasOwnDisplay()) {
             if let at = retryAt[key], at > now { continue }
-            let device = usbDevices.first { self.key(for: $0) == key }
-            let cable = device != nil && (preferWiFiUntil[key] ?? .distantPast) < now
+            let device = usbDevices.first { self.key(forSerial: $0.serial) == key }
+            let android = androidDevices.first { self.key(forSerial: $0.serial) == key && !androidDeclined.contains($0.serial) }
+            let cable = (device != nil || android != nil) && (preferWiFiUntil[key] ?? .distantPast) < now
             var takeOver = false
             if let session = sessions[key] {
                 if session.isDialing { continue }
@@ -281,6 +344,8 @@ final class OpenDisplaySender {
                         done(Result { try Usbmuxd.connect(to: device, port: OpenDisplayWire.port) })
                     }
                 }
+            } else if cable, let android {
+                channel = OpenDisplayAccessoryChannel(serial: android.serial)
             } else if !store.usbOnly, let endpoint = wifi[key]?.endpoint {
                 channel = OpenDisplayTCPChannel(endpoint: Self.wifiEndpoint(found: endpoint, lastReached: lastAddress[key],
                                                                             failures: failures[key] ?? 0))
@@ -319,7 +384,7 @@ final class OpenDisplaySender {
     fileprivate func sessionLostLink(_ session: OpenDisplaySession, reason: String, connected: Bool) {
         let count = connected ? 0 : (failures[session.key] ?? 0) + 1
         failures[session.key] = count
-        if !connected, count >= 2, usbDevices.contains(where: { key(for: $0) == session.key }), wifi[session.key] != nil {
+        if !connected, count >= 2, isOnCable(session.key), wifi[session.key] != nil {
             preferWiFiUntil[session.key] = Date().addingTimeInterval(30)
         }
         retryAt[session.key] = Date().addingTimeInterval(count < 3 ? 1 : 5)
@@ -432,6 +497,28 @@ final class OpenDisplaySender {
 
     fileprivate func changed() { onChange?() }
 
+    /// An Android receiver that quit on its cable: its phone isn't dialed there again until
+    /// unplugged or turned on again.
+    /// A phone whose receiver quit is left alone on its cable, but a receiver that announces itself
+    /// again was opened again: folding a foldable quits it on one screen and opens it on the other.
+    private func cableReceiversReturned(_ found: [String: (name: String, endpoint: NWEndpoint)]) {
+        androidQuitWhileListed.formIntersection(found.keys)
+        for serial in androidDeclined {
+            let key = key(forSerial: serial)
+            guard found[key] != nil, !androidQuitWhileListed.contains(key) else { continue }
+            androidDeclined.remove(serial)
+            odLog.debug("\(self.name(of: key), privacy: .public): the receiver is back; dialed over USB again")
+            retryAt[key] = nil
+        }
+    }
+
+    fileprivate func receiverQuitOnCable(_ key: String) {
+        guard let serial = serial(of: key) else { return }
+        androidDeclined.insert(serial)
+        if wifi[key] != nil { androidQuitWhileListed.insert(key) }
+        odLog.debug("\(self.name(of: key), privacy: .public): the receiver quit; not dialed over USB until unplugged")
+    }
+
     fileprivate func holdDialing(_ key: String, for seconds: TimeInterval) {
         retryAt[key] = Date().addingTimeInterval(seconds)
     }
@@ -541,10 +628,11 @@ final class OpenDisplaySession {
         channel.start()
         if timers.isEmpty { startTimers() }
         // A dial to a Bonjour name that has gone never ends of itself.
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.dialTimeout) { [weak self, weak channel] in
+        let timeout = channel.dialTimeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self, weak channel] in
             guard let self, let channel, self.link === channel, !self.linkReady else { return }
             if let tcp = channel as? OpenDisplayTCPChannel { odLog.debug("\(self.name, privacy: .public): dial stuck: \(tcp.pathDescription, privacy: .public)") }
-            self.lose(channel, "no answer in \(Int(Self.dialTimeout)) s")
+            self.lose(channel, "no answer in \(Int(timeout)) s")
         }
     }
 
@@ -568,8 +656,9 @@ final class OpenDisplaySession {
         }
         channel.onClose = { reason in failed(reason) }
         channel.start()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.dialTimeout) {
-            failed("no answer in \(Int(Self.dialTimeout)) s")
+        let timeout = channel.dialTimeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+            failed("no answer in \(Int(timeout)) s")
         }
     }
 
@@ -768,7 +857,11 @@ final class OpenDisplaySession {
         #endif
         case .sleeping, .closing:
             // It closes the connection next; dialing again at once would find it still there.
-            sender?.holdDialing(key, for: 3)
+            // Over an Android cable each dial opens the app again: one that quit isn't dialed
+            // there until unplugged, and one asleep is dialed less often.
+            let cable = link is OpenDisplayAccessoryChannel
+            if cable && message == .closing { sender?.receiverQuitOnCable(key) }
+            sender?.holdDialing(key, for: cable ? 10 : 3)
             end(reason: message == .closing ? "the receiver app quit" : "the receiver went to sleep")
         case .stats(let text):
             odLog.debug("\(self.name, privacy: .public) stats: \(text, privacy: .public)")
