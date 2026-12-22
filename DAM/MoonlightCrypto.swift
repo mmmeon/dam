@@ -81,11 +81,27 @@ enum MoonlightCrypto {
         return signature as Data
     }
 
+    /// Whether `signature` is the certificate key's over `data`. RSA signs with SHA-256, as
+    /// Moonlight always has. An EC key signs with the hash its curve calls for (P-384, the
+    /// default for EC keys in moonlight-common-c's new pairing code, with SHA-384); the
+    /// others are tried too, as moonlight-common-c does. Ed25519 and ML-DSA keys, which it
+    /// can also make, are beyond the Security framework and fail.
     static func verify(_ signature: Data, of data: Data, certificateDER: Data) -> Bool {
         guard let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
               let key = SecCertificateCopyKey(certificate) else { return false }
-        return SecKeyVerifySignature(key, .rsaSignatureMessagePKCS1v15SHA256,
-                                     data as CFData, signature as CFData, nil)
+        let attributes = SecKeyCopyAttributes(key) as? [CFString: Any]
+        let algorithms: [SecKeyAlgorithm]
+        if (attributes?[kSecAttrKeyType] as? String) == (kSecAttrKeyTypeECSECPrimeRandom as String) {
+            let first = certificateSignature(for: key).algorithm
+            algorithms = [first] + [.ecdsaSignatureMessageX962SHA256, .ecdsaSignatureMessageX962SHA384,
+                                    .ecdsaSignatureMessageX962SHA512].filter { $0 != first }
+        } else {
+            algorithms = [.rsaSignatureMessagePKCS1v15SHA256]
+        }
+        return algorithms.contains {
+            SecKeyIsAlgorithmSupported(key, .verify, $0)
+                && SecKeyVerifySignature(key, $0, data as CFData, signature as CFData, nil)
+        }
     }
 
     // MARK: - Keys and certificates
@@ -120,7 +136,8 @@ enum MoonlightCrypto {
         return data as Data
     }
 
-    /// An X.509 v3 certificate for `key`'s public half (an RSA key), signed by `issuerKey`
+    /// An X.509 v3 certificate for `key`'s public half (RSA, or EC on P-256, P-384 or
+    /// P-521), signed by `issuerKey`
     /// (`key` itself when nil), from a day ago for `days`, with `extensions` as made by
     /// `DER.extension`. The issuer is `issuerName`, an issuer certificate's subject as it is,
     /// or else the common name `issuer`; the signature is RSA or ECDSA, as `issuerKey` is.
@@ -143,7 +160,7 @@ enum MoonlightCrypto {
             + DER.sequence(DER.time(now.addingTimeInterval(-24 * 3600)),
                            DER.time(now.addingTimeInterval(Double(days) * 24 * 3600)))
             + name(subject)
-            + DER.sequence(DER.sequence(DER.oid(DER.rsaEncryption), DER.null), DER.bitString(publicKeyData))
+            + DER.sequence(publicKeyAlgorithm(for: key), DER.bitString(publicKeyData))
         if !extensions.isEmpty { fields += DER.explicit(3, DER.tlv(0x30, extensions.reduce(Data(), +))) }
         let tbs = DER.tlv(0x30, fields)
         var error: Unmanaged<CFError>?
@@ -151,6 +168,22 @@ enum MoonlightCrypto {
             throw MoonlightCryptoError.signing(error.map { "\($0.takeRetainedValue())" } ?? "unknown")
         }
         return DER.sequence(tbs, algorithm, DER.bitString(signature))
+    }
+
+    /// The AlgorithmIdentifier of `key`'s public half in a certificate: rsaEncryption, or
+    /// ecPublicKey with the named curve.
+    static func publicKeyAlgorithm(for key: SecKey) -> Data {
+        let attributes = SecKeyCopyAttributes(key) as? [CFString: Any]
+        guard (attributes?[kSecAttrKeyType] as? String) == (kSecAttrKeyTypeECSECPrimeRandom as String) else {
+            return DER.sequence(DER.oid(DER.rsaEncryption), DER.null)
+        }
+        let curve: [UInt8]
+        switch (attributes?[kSecAttrKeySizeInBits] as? Int) ?? 256 {
+        case ...256: curve = DER.prime256v1
+        case ...384: curve = DER.secp384r1
+        default: curve = DER.secp521r1
+        }
+        return DER.sequence(DER.oid(DER.ecPublicKey), DER.oid(curve))
     }
 
     /// How `key` signs a certificate: the signature's AlgorithmIdentifier, and Security's
@@ -251,6 +284,9 @@ enum DER {
     static let sha256WithRSA: [UInt8] = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B]
     static let rsaEncryption: [UInt8] = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01]
     static let ecPublicKey: [UInt8] = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01]
+    static let prime256v1: [UInt8] = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07]
+    static let secp384r1: [UInt8] = [0x2B, 0x81, 0x04, 0x00, 0x22]
+    static let secp521r1: [UInt8] = [0x2B, 0x81, 0x04, 0x00, 0x23]
     static let ecdsaWithSHA256: [UInt8] = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02]
     static let ecdsaWithSHA384: [UInt8] = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x03]
     static let ecdsaWithSHA512: [UInt8] = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x04]

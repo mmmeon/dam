@@ -461,6 +461,13 @@ final class OpenDisplaySession {
     private var desktop: OpenDisplayHello.Desktop?
     /// A hello waiting out the debounce, as the receiver turns.
     private var pendingHello: DispatchWorkItem?
+    /// Whether it waits out a lone change, and the desktop it then asks for: the last hello's.
+    private var pendingIsLone = false
+    private var pendingDesktop: OpenDisplayHello.Desktop?
+    /// When the last hello came.
+    private var lastHelloAt: Date?
+    static let loneChangeDelay: TimeInterval = 0.025
+    static let burstSettleDelay: TimeInterval = 0.15
     /// Whether the display is being made or resized; a hello meanwhile waits in `queued`.
     private var settingUp = false
     private var queued: OpenDisplayHello.Desktop?
@@ -698,15 +705,29 @@ final class OpenDisplaySession {
                 odLog.error("\(self.name, privacy: .public): a hello with no size")
                 return
             }
-            pendingHello?.cancel()
-            if displayID == nil && !settingUp {
-                apply(wanted)
-            } else {
-                // Turning sends a flurry; the last one counts.
-                let work = DispatchWorkItem { [weak self] in self?.apply(wanted) }
-                pendingHello = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+            let now = Date()
+            defer { lastHelloAt = now }
+            if displayID == nil && !settingUp && pendingHello == nil {
+                return apply(wanted)
             }
+            // As the reference sender (PROTOCOL.md 6.1): a lone change is rebuilt 25 ms on,
+            // hellos within those 25 ms being the same change; a burst (a change within
+            // 0.5 s of the last, as turning, folding or dragging a window sends) waits until
+            // 0.15 s after its last hello, to settle into one rebuild.
+            pendingDesktop = wanted
+            if pendingHello != nil && pendingIsLone { return }
+            pendingHello?.cancel()
+            let burst = lastHelloAt.map { now.timeIntervalSince($0) < 0.5 } ?? false
+            let delay = burst ? Self.burstSettleDelay : Self.loneChangeDelay
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, let desktop = self.pendingDesktop else { return }
+                self.pendingHello = nil
+                self.pendingDesktop = nil
+                self.apply(desktop)
+            }
+            pendingHello = work
+            pendingIsLone = !burst
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         case .ping(let t):
             send(OpenDisplayReply.pong(t: t))
         case .keyFrame:

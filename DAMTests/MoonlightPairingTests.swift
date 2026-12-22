@@ -135,6 +135,24 @@ final class MoonlightPairingTests: XCTestCase {
                                              certificateDER: party.certificate))
     }
 
+    /// moonlight-common-c's pairing code can make EC client keys (P-384 by default) and signs
+    /// with the hash the curve calls for, trying the others when it checks.
+    func testVerifiesECClientSignatures() throws {
+        for (bits, algorithm) in [(256, SecKeyAlgorithm.ecdsaSignatureMessageX962SHA256),
+                                  (384, .ecdsaSignatureMessageX962SHA384),
+                                  (384, .ecdsaSignatureMessageX962SHA256),
+                                  (521, .ecdsaSignatureMessageX962SHA512)] {
+            let attributes: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: bits]
+            let key = try XCTUnwrap(SecKeyCreateRandomKey(attributes as CFDictionary, nil))
+            let certificate = try MoonlightCrypto.certificate(key: key, subject: "NVIDIA GameStream Client", days: 365)
+            XCTAssertNotNil(SecCertificateCreateWithData(nil, certificate as CFData).flatMap(SecCertificateCopyKey))
+            let message = Data("secret".utf8)
+            let signature = try XCTUnwrap(SecKeyCreateSignature(key, algorithm, message as CFData, nil) as Data?)
+            XCTAssertTrue(MoonlightCrypto.verify(signature, of: message, certificateDER: certificate), "P-\(bits)")
+            XCTAssertFalse(MoonlightCrypto.verify(signature, of: Data("other".utf8), certificateDER: certificate), "P-\(bits)")
+        }
+    }
+
     // MARK: - Primitives
 
     func testAESMatchesTheFIPS197Example() throws {
