@@ -42,7 +42,7 @@ jobs:
     needs: changed
     # changed is skipped for tags, so don't let that skip this job.
     if: ${{ !cancelled() && !failure() && (github.ref_type == 'tag' || needs.changed.outputs.build == 'true') }}
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
