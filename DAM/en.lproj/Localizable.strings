@@ -168,6 +168,24 @@
 /* Tooltip of a shortcut field whose keys another app has registered */
 "Another app uses this shortcut." = "Another app uses this shortcut.";
 
+/* Setups hotkey with nothing to pick */
+"No saved setups. Save one from the menu" = "No saved setups. Save one from the menu";
+
+/* The displays as they are were saved as a setup; the value is its name */
+"Saved %@" = "Saved %@";
+
+/* A saved setup of the displays is being applied; the value is its name */
+"Setting up %@" = "Setting up %@";
+
+/* A saved setup can't be applied; the value is its name */
+"None of the displays in %@ are connected" = "None of the displays in %@ are connected";
+
+/* A saved setup was applied; the second value lists the displays or sound output that aren't connected */
+"Set up %@ without %@" = "Set up %@ without %@";
+
+/* Part of a saved setup failed; the second value lists the displays or sound output it failed for */
+"%@ could not be fully set up. Check %@" = "%@ could not be fully set up. Check %@";
+
 /* Debug menu */
 "Checking Screen Mirroring" = "Checking Screen Mirroring";
 

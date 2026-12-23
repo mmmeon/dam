@@ -185,6 +185,7 @@ func buildStatusMenu(audio: AudioManager,
                           "display to make it the main display."
         menu.addItem(arrange)
     }
+    menu.addItem(setupsItem())
     menu.addItem(withTitle: "About \(AppIdentity.name)",
                  action: #selector(AppDelegate.openAbout(_:)),
                  keyEquivalent: "")
@@ -203,6 +204,31 @@ func buildStatusMenu(audio: AudioManager,
                  keyEquivalent: "q")
 
     return menu
+}
+
+/// "Setups": the saved ones, the one in effect checked, then saving and managing them.
+private func setupsItem() -> NSMenuItem {
+    let submenu = NSMenu()
+    let setups = SavedSetups.all
+    let inEffect = SetupController.shared.inEffect(among: setups)
+    for setup in setups {
+        let item = NSMenuItem(title: setup.name, action: #selector(AppDelegate.applySetup(_:)), keyEquivalent: "")
+        item.representedObject = setup.id
+        item.state = setup.id == inEffect?.id ? .on : .off
+        item.toolTip = setup.displays.map(\.name).joined(separator: ", ")
+            + (setup.isAutomatic ? ". Applied when these displays connect." : "")
+        submenu.addItem(item)
+    }
+    if !setups.isEmpty { submenu.addItem(.separator()) }
+    let save = NSMenuItem(title: "Save Current Setup…", action: #selector(AppDelegate.saveSetup(_:)), keyEquivalent: "")
+    save.toolTip = "Saves where the displays are, their resolutions, mirroring and main display, and the audio output."
+    submenu.addItem(save)
+    if !setups.isEmpty {
+        submenu.addItem(withTitle: "Manage Setups…", action: #selector(AppDelegate.manageSetups(_:)), keyEquivalent: "")
+    }
+    let item = NSMenuItem(title: "Setups", action: nil, keyEquivalent: "")
+    item.submenu = submenu
+    return item
 }
 
 /// A display's submenu: its name with its native aspect ratio, `info` on how it is
@@ -355,6 +381,9 @@ private func debugMenuItem() -> NSMenuItem {
                     keyEquivalent: "")
     submenu.addItem(withTitle: "Play Resolution Picker",
                     action: #selector(AppDelegate.debugPlayResolutionPicker(_:)),
+                    keyEquivalent: "")
+    submenu.addItem(withTitle: "Play Setups Picker",
+                    action: #selector(AppDelegate.debugPlaySetupPicker(_:)),
                     keyEquivalent: "")
     submenu.addItem(withTitle: "Diagnose Screen Mirroring",
                     action: #selector(AppDelegate.debugDiagnoseScreenMirroring(_:)),

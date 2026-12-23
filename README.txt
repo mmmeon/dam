@@ -13,6 +13,7 @@ controller for displays and audio that supports:
   * arrange * extend * mirror * optimize display
       * drag to position in popup
          * relative positioning via menus
+       * save setups and switch between them
 
 
       * nickname devices (in the app)

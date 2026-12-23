@@ -37,6 +37,8 @@ final class SettingsWindowController: NSWindowController {
     var sessionWaitsToApply: ((String) -> Bool)?
     /// Turns the browser stream on or off, as the menu does.
     var onToggleWebStream: (() -> Void)?
+    /// Asks for a name and saves the displays as they are, as the menu does.
+    var onSaveSetup: (() -> Void)?
 
     // Tab content views — built once, reused on every tab switch.
     private lazy var hotkeyContent:  NSView = buildHotkeysTab()
@@ -47,6 +49,8 @@ final class SettingsWindowController: NSWindowController {
     private lazy var devicesContent: NSView = buildDevicesTab()
     private var devicesShown = DevicesState()
     private lazy var virtualContent: NSView = buildVirtualTab()
+    /// Rebuilt when the saved setups change.
+    private lazy var setupsContent: NSView = buildSetupsTab(SavedSetups.all)
     /// Rebuilt when hosting starts or stops or the paired devices change.
     private lazy var moonlightContent: NSView = buildMoonlightTab()
     private lazy var sessionsContent: NSView = buildSessionsTab()
@@ -87,6 +91,7 @@ final class SettingsWindowController: NSWindowController {
         static let general = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.general")
         static let devices = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.devices")
         static let virtual = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.virtual")
+        static let setups = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.setups")
         static let moonlight = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.moonlight")
         static let sessions = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.sessions")
         static let browser = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.browser")
@@ -94,7 +99,7 @@ final class SettingsWindowController: NSWindowController {
         static let streaming = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.streaming")
         static let streamingGeneral = NSToolbarItem.Identifier("\(AppIdentity.shortID).settings.streaming.general")
         /// The toolbar's tabs.
-        static let all: [NSToolbarItem.Identifier] = [general, hotkeys, devices, virtual, streaming]
+        static let all: [NSToolbarItem.Identifier] = [general, hotkeys, devices, setups, virtual, streaming]
         /// The Streaming tab's pages, in the order its bar shows them.
         static let streamingPages: [NSToolbarItem.Identifier] = [streamingGeneral, moonlight, browser, opendisplay, sessions]
     }
@@ -163,6 +168,7 @@ final class SettingsWindowController: NSWindowController {
         case TabID.general:   return "General"
         case TabID.devices:   return "Devices"
         case TabID.virtual:   return "Virtual Display"
+        case TabID.setups:    return "Setups"
         case TabID.moonlight: return "Moonlight"
         case TabID.sessions:  return "Remote Sessions"
         case TabID.browser:   return "HTTP Stream"
@@ -181,6 +187,7 @@ final class SettingsWindowController: NSWindowController {
         case TabID.general:   page = generalContent
         case TabID.devices:   page = devicesContent
         case TabID.virtual:   page = virtualContent
+        case TabID.setups:    page = setupsContent
         case TabID.moonlight: page = moonlightContent
         case TabID.sessions:  page = sessionsContent
         case TabID.browser:   page = browserContent
@@ -212,7 +219,9 @@ final class SettingsWindowController: NSWindowController {
     /// Sets the width once, to fit the widest tab, so switching tabs never changes it.
     private func fixWidth() {
         var pages = [generalContent, hotkeyContent, devicesContent, virtualContent, streamingGeneralContent,
-                     moonlightContent, sessionsContent, browserContent]
+                     moonlightContent, sessionsContent, browserContent,
+                     // As wide as with a setup in it, there being one yet or not.
+                     buildSetupsTab([SavedSetup(name: "Setup", desktops: [])])]
         // An app's page, which the Remote Sessions page opens to.
         if let coordinator = sessionCoordinator { pages.append(buildSessionApp("rustdesk", coordinator: coordinator)) }
         // A stack is as wide as its window; what is in it has its own width.
@@ -863,6 +872,93 @@ final class SettingsWindowController: NSWindowController {
                                      smallNote("To connect an iPad by itself when it is plugged in, add it, or " +
                                                "“Any iPad plugged in”, under Devices › Connect Automatically.")]),
         ], leftAligned: true)
+    }
+
+    // MARK: Setups
+
+    /// The saved setups: a row each, to move it, rename it, have it applied on its own, save
+    /// it again or take it off.
+    private func buildSetupsTab(_ setups: [SavedSetup]) -> NSView {
+        let rows: [[NSView]] = setups.enumerated().map { i, setup in
+            let up = small(ClosureButton(title: "↑") { [weak self] _ in self?.moveSetup(setup.id, by: -1) })
+            up.isEnabled = i > 0
+            up.setAccessibilityLabel("Move \(setup.name) up")
+            let down = small(ClosureButton(title: "↓") { [weak self] _ in self?.moveSetup(setup.id, by: 1) })
+            down.isEnabled = i < setups.count - 1
+            down.setAccessibilityLabel("Move \(setup.name) down")
+            let name = ClosureTextField(text: setup.name, placeholder: "Name") { [weak self] text in
+                // Later, not from inside the field a change here replaces.
+                DispatchQueue.main.async { self?.renameSetup(setup.id, to: text) }
+            }
+            name.controlSize = .small
+            name.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            name.widthAnchor.constraint(equalToConstant: 130).isActive = true
+            name.setAccessibilityLabel("Name")
+            name.toolTip = Self.setupSummary(setup)
+            let automatic = small(ClosureButton(title: "Apply on connect") { on in
+                SavedSetups.all = SavedSetups.settingAutomatic(on, id: setup.id, in: SavedSetups.all)
+            })
+            automatic.setButtonType(.switch)
+            automatic.state = setup.isAutomatic ? .on : .off
+            automatic.isEnabled = !setup.requiredIDs.isEmpty
+            automatic.toolTip = "Applies it when exactly its displays come to be connected. One setup can be for " +
+                                "any set of displays."
+            let update = small(ClosureButton(title: "Update") { _ in SetupController.shared.save(named: setup.name) })
+            update.setAccessibilityLabel("Update \(setup.name)")
+            update.toolTip = "Saves the displays and audio output as they are now in its place."
+            let remove = small(ClosureButton(title: "Remove") { _ in SavedSetups.all.removeAll { $0.id == setup.id } })
+            remove.setAccessibilityLabel("Remove \(setup.name)")
+            return [up, down, name, automatic, update, remove]
+        }
+        let save = small(ClosureButton(title: "Save Current Setup…") { [weak self] _ in self?.onSaveSetup?() })
+        let note = smallNote("A setup keeps where the displays are, their resolutions, rotation, mirroring and main display, " +
+                             "and the audio output. Applying one connects nothing: displays that are away are left out. " +
+                             "None is applied on its own as \(AppIdentity.name) starts, or during a remote session.")
+        // Its own width: with no setups, nothing else in the column is wide enough for it.
+        note.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        return formTab([("Setups:", [rows.isEmpty ? placeholderLabel("None saved yet") : rowGrid(rows),
+                                     NaturalWidthView(save), NaturalWidthView(note)])])
+    }
+
+    /// "LEN T24i-20 1920×1080 (main), Built-in Display 1440×900; sound: MacBook Pro Speakers"
+    static func setupSummary(_ setup: SavedSetup) -> String {
+        let desktops = setup.desktops.map { desktop in
+            desktop.displays.map(\.name).joined(separator: " + ")
+                + (desktop.mode.map { " \($0.width)×\($0.height)" } ?? "") + (desktop.isMain ? " (main)" : "")
+        }
+        return desktops.joined(separator: ", ") + (setup.audio.map { "; sound: \($0.name)" } ?? "")
+    }
+
+    private func moveSetup(_ id: UUID, by offset: Int) {
+        var setups = SavedSetups.all
+        guard let i = setups.firstIndex(where: { $0.id == id }), setups.indices.contains(i + offset) else { return }
+        setups.swapAt(i, i + offset)
+        SavedSetups.all = setups
+    }
+
+    /// A name that can't be used, blank or another's, goes back to what it was.
+    private func renameSetup(_ id: UUID, to name: String) {
+        let setups = SavedSetups.all
+        guard let setup = setups.first(where: { $0.id == id }), setup.name != name else { return }
+        let renamed = SavedSetups.renaming(id: id, to: name, in: setups)
+        if renamed == setups {
+            NSSound.beep()
+            setupsDidChange()
+        } else {
+            SavedSetups.all = renamed
+        }
+    }
+
+    /// Rebuilds the Setups tab from the setups saved.
+    func setupsDidChange() {
+        setupsContent = buildSetupsTab(SavedSetups.all)
+        if selectedTab == TabID.setups { selectTab(TabID.setups) }
+    }
+
+    /// Shows the window on the Setups tab.
+    func showSetups() {
+        selectTab(TabID.setups)
+        show()
     }
 
     // MARK: Streaming
@@ -2518,6 +2614,10 @@ extension SettingsWindowController: NSToolbarDelegate {
             item.label = "Virtual Display"
             item.image = NSImage(systemSymbolName: "rectangle.dashed",
                                  accessibilityDescription: "Virtual Display")
+        case TabID.setups:
+            item.label = "Setups"
+            item.image = NSImage(systemSymbolName: "square.stack",
+                                 accessibilityDescription: "Setups")
         case TabID.streaming:
             item.label = "Streaming"
             item.image = NSImage(systemSymbolName: "dot.radiowaves.left.and.right",

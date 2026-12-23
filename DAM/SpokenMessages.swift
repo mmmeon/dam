@@ -188,6 +188,35 @@ enum Spoken {
         String(localized: "No other resolution for \(label)", comment: "Resolution picker with one resolution")
     }
 
+    // MARK: - Setups
+
+    static let noSetups = String(localized: "No saved setups. Save one from the menu",
+                                 comment: "Setups hotkey with nothing to pick")
+
+    static func savedSetup(_ name: String) -> String {
+        String(localized: "Saved \(name)", comment: "The displays as they are were saved as a setup; the value is its name")
+    }
+
+    static func applyingSetup(_ name: String) -> String {
+        String(localized: "Setting up \(name)", comment: "A saved setup of the displays is being applied; the value is its name")
+    }
+
+    static func setupDisplaysAway(_ name: String) -> String {
+        String(localized: "None of the displays in \(name) are connected", comment: "A saved setup can't be applied; the value is its name")
+    }
+
+    static func setupApplied(_ name: String, without missing: [String]) -> String {
+        let list = missing.formatted(.list(type: .and))
+        return String(localized: "Set up \(name) without \(list)",
+                      comment: "A saved setup was applied; the second value lists the displays or sound output that aren't connected")
+    }
+
+    static func setupIncomplete(_ name: String, failed: [String]) -> String {
+        let list = failed.formatted(.list(type: .and))
+        return String(localized: "\(name) could not be fully set up. Check \(list)",
+                      comment: "Part of a saved setup failed; the second value lists the displays or sound output it failed for")
+    }
+
     // MARK: - Arrange
 
     #if !LOGIN_AGENT
