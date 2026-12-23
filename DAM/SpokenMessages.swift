@@ -239,6 +239,11 @@ enum Spoken {
             : String(localized: "Built-in screen on", comment: "The built-in screen is no longer kept off")
     }
 
+    static func takesNoBrightness(_ label: String) -> String {
+        String(localized: "\(label) takes no brightness commands. Dimming it instead.",
+               comment: "A monitor refused the first command to its own brightness control")
+    }
+
     static let checkingScreenMirroring = String(localized: "Checking Screen Mirroring", comment: "Debug menu")
 
     static func screenMirroringCheck(ok: Bool, saved: Bool) -> String {

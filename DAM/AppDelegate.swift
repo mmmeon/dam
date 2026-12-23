@@ -187,6 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.applyRotation(rotation, for: display)
         }
         SetupController.shared.isHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
+        Brightness.shared.onChange = { [weak self] in self?.rebuild() }
+        Brightness.shared.configure(video: videoManager)
         BuiltInScreen.shared.isHeld = { [weak self] in
             self?.sessionCoordinator?.sessions.isEmpty == false || SetupController.shared.isApplying
         }
@@ -808,6 +810,22 @@ extension AppDelegate: NSMenuDelegate {
         let wc = arrangeWindow ?? ArrangeDisplaysWindowController(videoManager: videoManager)
         arrangeWindow = wc
         wc.show()
+    }
+
+    /// Turns DDC on for the monitor the item holds, once the user knows the risk, or off.
+    @objc func toggleDDC(_ sender: NSMenuItem) {
+        guard let display = sender.representedObject as? DisplayInfo else { return }
+        guard Brightness.shared.method(for: display) != .ddc else { return Brightness.shared.useDDC(false, for: display) }
+        let alert = NSAlert()
+        alert.messageText = "Use \(display.label)'s own brightness control?"
+        alert.informativeText = "\(AppIdentity.name) sends the monitor commands over its video cable (DDC). On some Macs this " +
+                                "can freeze the whole Mac until it restarts, so save your work first. If that happens, " +
+                                "\(AppIdentity.name) turns it off again for this monitor."
+        alert.addButton(withTitle: "Turn On")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Brightness.shared.useDDC(true, for: display)
     }
 
     @objc func toggleBuiltInScreen(_ sender: Any?) {
