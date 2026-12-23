@@ -14,6 +14,7 @@ controller for displays and audio that supports:
       * drag to position in popup
          * relative positioning via menus
        * save setups and switch between them
+         * command line for scripts (DAM help)
 
 
       * nickname devices (in the app)

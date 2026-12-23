@@ -279,7 +279,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.sessionWatcher?.update() }
         }
         coordinator.onLearn = { [weak self] in self?.settingsWindow?.reloadSessions() }
-        let handler = ControlHandler(coordinator: coordinator, video: videoManager, sessionDisplays: displays)
+        let actions = ControlActions(video: videoManager, audio: audioManager, sidecar: sidecarManager, openDisplay: openDisplay)
+        actions.onChange = { [weak self] in self?.rebuild() }
+        let handler = ControlHandler(coordinator: coordinator, video: videoManager, sessionDisplays: displays, actions: actions)
         let server = ControlServer { request, reply in handler.handle(request, reply: reply) }
         do {
             try server.start()

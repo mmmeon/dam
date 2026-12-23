@@ -32,6 +32,7 @@
 		AA800B002F8D607C0090E796 /* MirrorPickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA800A002F8D607C0090E796 /* MirrorPickerTests.swift */; };
 		AA900B002F8D607C0090E796 /* MainDisplayPickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA900A002F8D607C0090E796 /* MainDisplayPickerTests.swift */; };
 		5E700B042F8D60780090E796 /* SavedSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A042F8D60780090E796 /* SavedSetupTests.swift */; };
+		5E700D012F8D60780090E796 /* ControlActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700C012F8D60780090E796 /* ControlActionsTests.swift */; };
 		AA900B012F8D607C0090E796 /* ResolutionChoicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA900A012F8D607C0090E796 /* ResolutionChoicesTests.swift */; };
 		AA900B022F8D607C0090E796 /* ReportRedactorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA900A022F8D607C0090E796 /* ReportRedactorTests.swift */; };
 		BB0002002F8D60780090E796 /* HotkeyPreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0001002F8D60780090E796 /* HotkeyPreference.swift */; };
@@ -94,6 +95,7 @@
 		5E700B032F8D60780090E796 /* VideoManager+Setups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A032F8D60780090E796 /* VideoManager+Setups.swift */; };
 		5E700B022F8D60780090E796 /* SetupPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A022F8D60780090E796 /* SetupPicker.swift */; };
 		5E700B012F8D60780090E796 /* SetupController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A012F8D60780090E796 /* SetupController.swift */; };
+		5E700D002F8D60780090E796 /* ControlActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700C002F8D60780090E796 /* ControlActions.swift */; };
 		5E700B002F8D60780090E796 /* SavedSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A002F8D60780090E796 /* SavedSetup.swift */; };
 		CC100C042F8D60780090E796 /* ResolutionPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC100B042F8D60780090E796 /* ResolutionPicker.swift */; };
 		EE200C052F8D60790090E796 /* RotatedPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE200B052F8D60790090E796 /* RotatedPresentation.swift */; };
@@ -184,6 +186,7 @@
 		AA800A002F8D607C0090E796 /* MirrorPickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MirrorPickerTests.swift; sourceTree = "<group>"; };
 		AA900A002F8D607C0090E796 /* MainDisplayPickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainDisplayPickerTests.swift; sourceTree = "<group>"; };
 		5E700A042F8D60780090E796 /* SavedSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedSetupTests.swift; sourceTree = "<group>"; };
+		5E700C012F8D60780090E796 /* ControlActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlActionsTests.swift; sourceTree = "<group>"; };
 		AA900A012F8D607C0090E796 /* ResolutionChoicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResolutionChoicesTests.swift; sourceTree = "<group>"; };
 		AA900A022F8D607C0090E796 /* ReportRedactorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportRedactorTests.swift; sourceTree = "<group>"; };
 		BB0001002F8D60780090E796 /* HotkeyPreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyPreference.swift; sourceTree = "<group>"; };
@@ -246,6 +249,7 @@
 		5E700A032F8D60780090E796 /* VideoManager+Setups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoManager+Setups.swift"; sourceTree = "<group>"; };
 		5E700A022F8D60780090E796 /* SetupPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupPicker.swift; sourceTree = "<group>"; };
 		5E700A012F8D60780090E796 /* SetupController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupController.swift; sourceTree = "<group>"; };
+		5E700C002F8D60780090E796 /* ControlActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlActions.swift; sourceTree = "<group>"; };
 		5E700A002F8D60780090E796 /* SavedSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedSetup.swift; sourceTree = "<group>"; };
 		CC100B042F8D60780090E796 /* ResolutionPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResolutionPicker.swift; sourceTree = "<group>"; };
 		EE200B052F8D60790090E796 /* RotatedPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RotatedPresentation.swift; sourceTree = "<group>"; };
@@ -379,6 +383,7 @@
 				5E700A032F8D60780090E796 /* VideoManager+Setups.swift */,
 				5E700A022F8D60780090E796 /* SetupPicker.swift */,
 				5E700A012F8D60780090E796 /* SetupController.swift */,
+				5E700C002F8D60780090E796 /* ControlActions.swift */,
 				5E700A002F8D60780090E796 /* SavedSetup.swift */,
 				CC100B042F8D60780090E796 /* ResolutionPicker.swift */,
 				EE200B052F8D60790090E796 /* RotatedPresentation.swift */,
@@ -464,6 +469,7 @@
 				AA800A002F8D607C0090E796 /* MirrorPickerTests.swift */,
 				AA900A002F8D607C0090E796 /* MainDisplayPickerTests.swift */,
 				5E700A042F8D60780090E796 /* SavedSetupTests.swift */,
+				5E700C012F8D60780090E796 /* ControlActionsTests.swift */,
 				AA900A012F8D607C0090E796 /* ResolutionChoicesTests.swift */,
 				AA900A022F8D607C0090E796 /* ReportRedactorTests.swift */,
 				AA400A002F8D607C0090E796 /* HotkeyPreferenceTests.swift */,
@@ -664,6 +670,7 @@
 				5E700B032F8D60780090E796 /* VideoManager+Setups.swift in Sources */,
 				5E700B022F8D60780090E796 /* SetupPicker.swift in Sources */,
 				5E700B012F8D60780090E796 /* SetupController.swift in Sources */,
+				5E700D002F8D60780090E796 /* ControlActions.swift in Sources */,
 				5E700B002F8D60780090E796 /* SavedSetup.swift in Sources */,
 				CC100C042F8D60780090E796 /* ResolutionPicker.swift in Sources */,
 				EE200C052F8D60790090E796 /* RotatedPresentation.swift in Sources */,
@@ -745,6 +752,7 @@
 				AA800B002F8D607C0090E796 /* MirrorPickerTests.swift in Sources */,
 				AA900B002F8D607C0090E796 /* MainDisplayPickerTests.swift in Sources */,
 				5E700B042F8D60780090E796 /* SavedSetupTests.swift in Sources */,
+				5E700D012F8D60780090E796 /* ControlActionsTests.swift in Sources */,
 				AA900B012F8D607C0090E796 /* ResolutionChoicesTests.swift in Sources */,
 				AA900B022F8D607C0090E796 /* ReportRedactorTests.swift in Sources */,
 				AA400B002F8D607C0090E796 /* HotkeyPreferenceTests.swift in Sources */,

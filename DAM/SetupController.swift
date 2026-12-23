@@ -56,9 +56,9 @@ final class SetupController {
     private weak var audio: AudioManager?
     private var trigger = SetupTrigger()
     private var pending: (connected: Set<String>, work: DispatchWorkItem)?
-    private var isApplying = false
+    private(set) var isApplying = false
     /// The last setup asked for while another was being applied.
-    private var next: SavedSetup?
+    private var next: (setup: SavedSetup, completion: ((Outcome) -> Void)?)?
     private var cancellable: AnyCancellable?
 
     private init() {}
@@ -87,12 +87,15 @@ final class SetupController {
         return SavedSetup.Audio(uid: uid, name: audio.allOutputDevices.first { $0.id == id }?.label ?? uid)
     }
 
-    /// Saves what is there now under `name`, in place of a setup already called that.
-    func save(named name: String) {
+    /// Saves what is there now under `name`, in place of a setup already called that; false
+    /// when there is no name or nothing to save.
+    @discardableResult
+    func save(named name: String) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let setup = current(named: name) else { return }
+        guard !name.isEmpty, let setup = current(named: name) else { return false }
         SavedSetups.all = SavedSetups.saving(setup, in: SavedSetups.all)
         SpeechSynthesizer.shared.announce(Spoken.savedSetup(name))
+        return true
     }
 
     /// The saved setup the displays and sound output are in now.
@@ -103,11 +106,20 @@ final class SetupController {
 
     // MARK: - Applying
 
+    enum Outcome: Equatable {
+        /// Done, but for the displays or sound output something `failed` for and those `away`.
+        case applied(failed: [String], away: [String])
+        case displaysAway
+        /// Another was asked for before this one's turn came.
+        case replaced
+    }
+
     /// Applies `setup`, once any being applied is done, in place of any other waiting.
-    func apply(_ setup: SavedSetup) {
+    func apply(_ setup: SavedSetup, completion: ((Outcome) -> Void)? = nil) {
         guard let video else { return }
         guard !isApplying else {
-            next = setup
+            next?.completion?(.replaced)
+            next = (setup, completion)
             return
         }
         video.refresh()
@@ -115,6 +127,7 @@ final class SetupController {
         let desktops = setup.desktops(connected: connected)
         guard !desktops.isEmpty else {
             SpeechSynthesizer.shared.announce(Spoken.setupDisplaysAway(setup.name))
+            completion?(.displaysAway)
             return
         }
         isApplying = true
@@ -130,12 +143,13 @@ final class SetupController {
             isApplying = false
             if let next {
                 self.next = nil
-                apply(next)
+                apply(next.setup, completion: next.completion)
             } else if !failed.isEmpty {
                 SpeechSynthesizer.shared.announce(Spoken.setupIncomplete(setup.name, failed: failed))
             } else if !away.isEmpty {
                 SpeechSynthesizer.shared.announce(Spoken.setupApplied(setup.name, without: away))
             }
+            completion?(.applied(failed: failed, away: away))
             onApplied?()
         }
     }
