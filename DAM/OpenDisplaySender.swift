@@ -901,7 +901,7 @@ final class OpenDisplaySession {
             return
         }
         settingUp = true
-        let identity = StreamingDisplayIdentity(name: name, seed: "opendisplay:\(key)")
+        let identity = StreamingDisplayIdentity(device: name, through: "OpenDisplay", seed: "opendisplay:\(key)", formerName: name)
         odLog.debug("\(self.name, privacy: .public): making a display \(wanted.mode.width)×\(wanted.mode.height)\(wanted.mode.hiDPI ? " HiDPI" : "") for a \(wanted.streamWidth)×\(wanted.streamHeight)@\(wanted.fps) stream")
         guard let makeDisplay = sender.makeDisplay else { return fail("no displays") }
         makeDisplay(wanted.mode, identity) { [weak self, weak sender] id in

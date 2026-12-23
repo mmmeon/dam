@@ -117,7 +117,8 @@ DAM disconnect NAME
 DAM status
 ```
 
-A display goes by the name or ID `display list` shows, or by `main`; names match in any case.
+A display goes by the name or ID `display list` shows, or by `main`; names match in any case,
+and a streaming display's device will do: `iPad` for `iPad (OpenDisplay)`.
 Each command answers once it is done, and one that changes the displays waits for the one
 before it. While a setup picked elsewhere is being applied, those that change the displays are
 refused.

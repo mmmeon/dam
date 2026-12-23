@@ -274,7 +274,8 @@ final class MoonlightHost {
 
     /// Makes a streaming display for a stream of the size and rate given, and calls back with
     /// its ID once placed, or nil if none could be made.
-    var makeDisplay: ((_ width: Int, _ height: Int, _ fps: Int, _ done: @escaping (CGDirectDisplayID?) -> Void) -> Void)?
+    var makeDisplay: ((_ identity: StreamingDisplayIdentity, _ width: Int, _ height: Int, _ fps: Int,
+                       _ done: @escaping (CGDirectDisplayID?) -> Void) -> Void)?
     /// Removes a streaming display made for a stream.
     var removeDisplay: ((CGDirectDisplayID) -> Void)?
     /// Changes a streaming display made for a stream to the size and rate given, in place, and
@@ -824,7 +825,9 @@ final class MoonlightHost {
                 return self.reply(Self.xml(status: 400, message: "Missing the stream's size"), to: connection)
             }
             mlLog.debug("launch: making a \(width)×\(height)@\(fps) display")
-            makeDisplay(width, height, fps) { [weak self] id in
+            let identity = StreamingDisplayIdentity(device: self.client(for: certificate)?.label ?? "Device", through: "Moonlight",
+                                                    seed: "moonlight/\(certificate.base64EncodedString())")
+            makeDisplay(identity, width, height, fps) { [weak self] id in
                 guard let self else { return }
                 guard let id else {
                     return self.reply(Self.xml(status: 503, message: "\(AppIdentity.name) could not make a display."),

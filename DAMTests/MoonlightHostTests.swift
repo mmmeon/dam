@@ -592,7 +592,7 @@ final class MoonlightHostTests: XCTestCase {
     /// refused at once, with a message saying what to do.
     func testALaunchOverIPv6IsRefusedAtOnce() throws {
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in XCTFail("no display for it"); done(nil) }
+        host.makeDisplay = { _, _, _, _, done in XCTFail("no display for it"); done(nil) }
         startHost()
         let client = try Client.make()
         XCTAssertTrue(try pair(client, pin: "1234"))
@@ -610,7 +610,7 @@ final class MoonlightHostTests: XCTestCase {
         var made: [Int] = []
         var removed: [CGDirectDisplayID] = []
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { width, height, fps, done in
+        host.makeDisplay = { _, width, height, fps, done in
             made = [width, height, fps]
             // Placing a display takes a while; the launch waits for it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { done(42) }
@@ -640,7 +640,7 @@ final class MoonlightHostTests: XCTestCase {
     func testAnAppWhoseDisplayIsGoneGetsANewOne() throws {
         var made = false
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in made = true; done(7) }
+        host.makeDisplay = { _, _, _, _, done in made = true; done(7) }
         startHost()
         let client = try Client.make()
         XCTAssertTrue(try pair(client, pin: "1234"))
@@ -659,7 +659,7 @@ final class MoonlightHostTests: XCTestCase {
         var made: [[Int]] = [], resizes: [[Int]] = [], removed: [CGDirectDisplayID] = []
         host.requestPIN = { _, _, answer in answer("1234") }
         host.apps = apps
-        host.makeDisplay = { width, height, fps, done in
+        host.makeDisplay = { _, width, height, fps, done in
             made.append([width, height, fps])
             done(made.count == 1 ? online : 43)
         }
@@ -711,7 +711,7 @@ final class MoonlightHostTests: XCTestCase {
         var resizes = 0
         var removed: [CGDirectDisplayID] = [], handed: [CGDirectDisplayID] = []
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in done(online) }
+        host.makeDisplay = { _, _, _, _, done in done(online) }
         host.resizeDisplay = { _, _, _, _, done in resizes += 1; done(true) }
         host.removeDisplay = { removed.append($0) }
         host.othersStream = { $0 == online }
@@ -738,7 +738,7 @@ final class MoonlightHostTests: XCTestCase {
         var removed: [CGDirectDisplayID] = []
         host.requestPIN = { _, _, answer in answer("1234") }
         // Each made with the same ID, as a display made in the slot of one gone gets.
-        host.makeDisplay = { _, _, _, done in made += 1; done(online) }
+        host.makeDisplay = { _, _, _, _, done in made += 1; done(online) }
         host.resizeDisplay = { _, _, _, _, done in resizes += 1; done(true) }
         host.removeDisplay = { removed.append($0) }
         startHost()
@@ -783,7 +783,7 @@ final class MoonlightHostTests: XCTestCase {
 
     func testSaysSoWhenNoDisplayCanBeMade() throws {
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in done(nil) }
+        host.makeDisplay = { _, _, _, _, done in done(nil) }
         startHost()
         let client = try Client.make()
         XCTAssertTrue(try pair(client, pin: "1234"))
@@ -797,7 +797,7 @@ final class MoonlightHostTests: XCTestCase {
         var removed: [CGDirectDisplayID] = []
         var made = 0
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in
+        host.makeDisplay = { _, _, _, _, done in
             made += 1
             let id = CGDirectDisplayID(89 + made)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 * Double(made)) { done(id) }
@@ -825,7 +825,7 @@ final class MoonlightHostTests: XCTestCase {
         var removed: [CGDirectDisplayID] = []
         var asked: XCTestExpectation?
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in
+        host.makeDisplay = { _, _, _, _, done in
             asked?.fulfill()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { done(96) }
         }
@@ -945,7 +945,7 @@ final class MoonlightHostTests: XCTestCase {
     func testEachDeviceHasASessionOfItsOwnAndSeesOnlyItsOwn() throws {
         var made: [CGDirectDisplayID] = [], removed: [CGDirectDisplayID] = []
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in made.append(CGDirectDisplayID(50 + made.count)); done(made.last) }
+        host.makeDisplay = { _, _, _, _, done in made.append(CGDirectDisplayID(50 + made.count)); done(made.last) }
         host.removeDisplay = { removed.append($0) }
         startHost()
         let a = try Client.make(), b = try Client.make(), idle = try Client.make()
@@ -980,7 +980,7 @@ final class MoonlightHostTests: XCTestCase {
     func testTurnsAwayADeviceBeyondTheMostSessions() throws {
         var made = 0
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in made += 1; done(CGDirectDisplayID(60 + made)) }
+        host.makeDisplay = { _, _, _, _, done in made += 1; done(CGDirectDisplayID(60 + made)) }
         startHost()
         for _ in 0..<MoonlightHost.maxSessions {
             let client = try Client.make()
@@ -996,7 +996,7 @@ final class MoonlightHostTests: XCTestCase {
     func testADisplayTwoDevicesStreamGoesOnlyWhenBothAreDone() throws {
         var removed: [CGDirectDisplayID] = []
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in done(70) }
+        host.makeDisplay = { _, _, _, _, done in done(70) }
         host.removeDisplay = { removed.append($0) }
         startHost()
         let a = try Client.make(), b = try Client.make()
@@ -1019,7 +1019,7 @@ final class MoonlightHostTests: XCTestCase {
     /// the control stream on its session's ports.
     func testTwoDevicesConnectSideBySide() throws {
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in done(80) }
+        host.makeDisplay = { _, _, _, _, done in done(80) }
         startHost()
         var controls: [(UnsafeMutablePointer<ENetHost>, Bool)] = []
         defer { controls.forEach { enet_host_destroy($0.0) } }
@@ -1065,7 +1065,7 @@ final class MoonlightHostTests: XCTestCase {
     /// stream once, and again after a resume, which is a launch of its own with a new key.
     func testOnlyTheLaunchingDeviceShakesHandsAndAResumeStreamsAgain() throws {
         host.requestPIN = { _, _, answer in answer("1234") }
-        host.makeDisplay = { _, _, _, done in done(81) }
+        host.makeDisplay = { _, _, _, _, done in done(81) }
         startHost()
         let client = try Client.make()
         XCTAssertTrue(try pair(client, pin: "1234"))

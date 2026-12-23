@@ -821,7 +821,7 @@ final class WebStreamTests: XCTestCase {
         defer { server.stop() }
         var made: [(CGDirectDisplayID?) -> Void] = []
         var removed: [CGDirectDisplayID] = []
-        server.makeDisplay = { _, _, _, done in made.append(done) }
+        server.makeDisplay = { _, _, _, _, done in made.append(done) }
         server.removeDisplay = { removed.append($0) }
         let url = URL(string: "http://localhost:\(server.port.rawValue)/stream.mp4?token=\(server.devices.thisMac.token)")!
         func ask() { session.dataTask(with: url).resume() }
@@ -864,7 +864,7 @@ final class WebStreamTests: XCTestCase {
         var made: [(CGDirectDisplayID?) -> Void] = []
         var removed: [CGDirectDisplayID] = [], handed: [CGDirectDisplayID] = []
         var moonlight: Set<CGDirectDisplayID> = []
-        server.makeDisplay = { _, _, _, done in made.append(done) }
+        server.makeDisplay = { _, _, _, _, done in made.append(done) }
         server.removeDisplay = { removed.append($0) }
         server.othersStream = { moonlight.contains($0) }
         server.handOverDisplay = { handed.append($0) }
@@ -909,7 +909,7 @@ final class WebStreamTests: XCTestCase {
         var removed: [CGDirectDisplayID] = []
         var turned: ((Bool) -> Void)?
         // The main display stands in for one made, being online; nothing changes it here.
-        server.makeDisplay = { _, _, _, done in done(main) }
+        server.makeDisplay = { _, _, _, _, done in done(main) }
         server.resizeDisplay = { _, _, _, _, done in turned = done }
         server.removeDisplay = { removed.append($0) }
         let link = server.addLink(named: "Player")

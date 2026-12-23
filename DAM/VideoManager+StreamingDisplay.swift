@@ -27,8 +27,7 @@ extension VideoManager {
     struct StreamingDisplay {
         /// The CGVirtualDisplay; dropping the last reference removes the display.
         let display: AnyObject
-        /// Which of the streaming displays it is, from 0; it picks the name and serial number
-        /// unless the display was made for someone in particular (see `StreamingIdentity`).
+        /// Which of the streaming displays it is, from 0.
         let index: Int
         /// Its name, which its rotation is kept by.
         let name: String
@@ -58,9 +57,20 @@ extension VideoManager {
         0x0004 + UInt32(index) << 8
     }
 
-    /// The name of streaming display `index`: "DAM Streaming", then "DAM Streaming 2", ….
-    static func streamingDisplayName(_ index: Int) -> String {
-        index == 0 ? "\(AppIdentity.name) Streaming" : "\(AppIdentity.name) Streaming \(index + 1)"
+    /// The name of a streaming display made for no one in particular, which has the serial
+    /// number `streamingSerial(number)`: "Virtual Display", then "Virtual Display 2", ….
+    static func streamingDisplayName(_ number: Int) -> String {
+        number == 0 ? "Virtual Display" : "Virtual Display \(number + 1)"
+    }
+
+    /// What `streamingDisplayName(_:)` was, whose settings the display takes over.
+    static func formerStreamingDisplayName(_ number: Int) -> String {
+        number == 0 ? "\(AppIdentity.name) Streaming" : "\(AppIdentity.name) Streaming \(number + 1)"
+    }
+
+    /// `name`, or with the first number that makes it none of `taken`: "iPad (Browser) 2".
+    static func freeStreamingName(_ name: String, taken: Set<String>) -> String {
+        taken.contains(name) ? (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) }! : name
     }
 
     /// The serial number of a streaming display made for `seed`: the same for the same seed,
@@ -464,11 +474,18 @@ extension VideoManager {
         // Two at once for the same seed would be one display to macOS; the second takes its slot's.
         let ownSerial = identity.map { Self.streamingSerial(seed: $0.seed) }
             .flatMap { serial in streamingDisplays.contains { $0.serial == serial } ? nil : serial }
-        let serial = ownSerial ?? Self.streamingSerial(index)
+        // Numbered among those without their own only: the first of them is always the first.
+        let serials = Set(streamingDisplays.map(\.serial))
+        let number = (0..<Self.maxStreamingDisplays).first { !serials.contains(Self.streamingSerial($0)) } ?? index
+        let serial = ownSerial ?? Self.streamingSerial(number)
         // Named after the display it stands in for, which System Settings shows it as.
         let name = standIn.map { Self.standInDisplayName(for: $0.name) }
-            ?? identity.map { ownSerial != nil ? $0.name : "\($0.name) \(index + 1)" }
-            ?? Self.streamingDisplayName(index)
+            ?? identity.map { Self.freeStreamingName($0.name, taken: Set(streamingDisplays.map(\.name))) }
+            ?? Self.streamingDisplayName(number)
+        if standIn == nil, let former = identity.map(\.formerName) ?? Self.formerStreamingDisplayName(number),
+           identity == nil || identity?.name == name {
+            VisibilityPreferences.carryStreamingSettings(from: former, to: name)
+        }
         let rotation = standIn?.rotation ?? StreamingRotationPreferences.rotation(for: name)
         let mode = mode.rotated(rotation)
         sdLog.debug("add \(index) at \(mode.width)×\(mode.height)@\(mode.refreshRate)\(mode.hiDPI ? " HiDPI" : "")")

@@ -102,11 +102,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         moonlightHost.onChange = { [weak self] in self?.rebuild() }
         // A stream's display, made and resized at the stream's size: Moonlight's and a browser's alike.
-        let makeStreamDisplay: (Int, Int, Int, @escaping (CGDirectDisplayID?) -> Void) -> Void
-        makeStreamDisplay = { [weak self] width, height, fps, done in
+        let makeStreamDisplay: (StreamingDisplayIdentity, Int, Int, Int, @escaping (CGDirectDisplayID?) -> Void) -> Void
+        makeStreamDisplay = { [weak self] identity, width, height, fps, done in
             guard let self else { return done(nil) }
             self.videoManager.createStreamingDisplay(
-                mode: StreamingDisplayModes.forStream(width: width, height: height, fps: fps), completion: done)
+                mode: StreamingDisplayModes.forStream(width: width, height: height, fps: fps), identity: identity, completion: done)
         }
         let removeStreamDisplay: (CGDirectDisplayID) -> Void = { [weak self] id in self?.videoManager.removeStreamingDisplay(id: id) }
         let resizeStreamDisplay: (CGDirectDisplayID, Int, Int, Int, @escaping (Bool) -> Void) -> Void

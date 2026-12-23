@@ -192,8 +192,10 @@ final class ControlActions {
     private func display(_ name: String) -> Result<DisplayInfo, ControlMatch.Failure> {
         let on = video.displaysOn
         let found = ControlMatch.one(name, in: on, id: { "\($0.cgDisplayID)" }, names: { [$0.label, $0.name] })
-        if case .failure(.none) = found, name.lowercased() == "main", let main = on.first(where: \.isMain) { return .success(main) }
-        return found
+        guard case .failure(.none) = found else { return found }
+        if name.lowercased() == "main", let main = on.first(where: \.isMain) { return .success(main) }
+        // "iPad" will do for "iPad (OpenDisplay)", when no other display goes by it.
+        return ControlMatch.one(name, in: on.filter(\.isStreaming), names: { [StreamingDisplayIdentity.device(in: $0.name)] })
     }
 
     private static func text(_ failure: ControlMatch.Failure, _ name: String) -> String {
