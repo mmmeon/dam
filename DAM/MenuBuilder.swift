@@ -276,6 +276,11 @@ private func displaySubmenu(for display: DisplayInfo, context: MenuContext, info
         submenu.addItem(sectionHeader("Streams"))
         streams.forEach(submenu.addItem)
     }
+    let brightness = brightnessItems(for: display)
+    if !brightness.isEmpty {
+        submenu.addItem(.separator())
+        brightness.forEach(submenu.addItem)
+    }
     submenu.addItem(.separator())
     for item in buildResolutionSubmenu(display: display, video: video).items {
         item.menu?.removeItem(item)
@@ -283,6 +288,15 @@ private func displaySubmenu(for display: DisplayInfo, context: MenuContext, info
     }
     if let ratio = video.nativeAspectRatio(of: display) { setTrailing(ratio, on: header, in: submenu) }
     return submenu
+}
+
+/// "Brightness" with its slider, which says when it sets the monitor's own; none for a display
+/// whose device has its own control.
+private func brightnessItems(for display: DisplayInfo) -> [NSMenuItem] {
+    guard let method = Brightness.shared.method(for: display) else { return [] }
+    let slider = NSMenuItem()
+    slider.view = BrightnessSliderView(display: display, level: Brightness.shared.level(of: display))
+    return [sectionHeader(method == .ddc ? "Brightness (DDC)" : "Brightness"), slider]
 }
 
 /// "Keep This Screen Off", for a built-in screen that is broken; needs another display to

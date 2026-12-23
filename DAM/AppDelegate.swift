@@ -187,6 +187,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.applyRotation(rotation, for: display)
         }
         SetupController.shared.isHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
+        Brightness.shared.onChange = { [weak self] in
+            self?.rebuild()
+            self?.settingsWindow?.devicesDidChange()
+        }
+        Brightness.shared.configure(video: videoManager)
         BuiltInScreen.shared.isHeld = { [weak self] in
             self?.sessionCoordinator?.sessions.isEmpty == false || SetupController.shared.isApplying
         }

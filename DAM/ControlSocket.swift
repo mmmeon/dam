@@ -42,6 +42,8 @@ struct ControlRequest: Codable, Equatable {
     /// For "display.resolution", with `width` and `height`.
     var hz: Double?
     var hiDPI: Bool?
+    /// For "display.brightness".
+    var percent: Int?
 }
 
 extension ControlRequest {
@@ -68,6 +70,7 @@ extension ControlRequest {
         if let display, SessionProfile.DisplayChoice(rawValue: display) == nil { return "The display is create, adopt or none." }
         if let placement, SessionProfile.Placement(rawValue: placement) == nil { return "The placement is extend, main or mirror." }
         if let hz, !(1...Double(Self.maxFPS)).contains(hz) { return "The refresh rate must be from 1 to \(Self.maxFPS)." }
+        if let percent, !(0...100).contains(percent) { return "The brightness must be from 0 to 100." }
         guard ControlActions.commands.contains(command) else { return nil }
         let named = name.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if named == false || (named == nil && !["setup.list", "audio.list", "connect"].contains(command)) { return "No name given." }
@@ -368,6 +371,7 @@ enum ControlCLI {
       DAM display resolution DISPLAY [WxH [--hz N] [--hidpi yes|no]]
       DAM display mirror DISPLAY OTHER...
       DAM display extend DISPLAY
+      DAM display brightness DISPLAY [PERCENT]
       DAM connect [NAME]
       DAM disconnect NAME
       DAM status
@@ -454,6 +458,13 @@ enum ControlCLI {
         case "display.mirror":
             request.others = Array(rest)
             rest = []
+        case "display.brightness":
+            if let percent = rest.popFirst() {
+                guard let value = Int(percent.hasSuffix("%") ? String(percent.dropLast()) : percent) else {
+                    throw ParseError.usage("The brightness must be a number from 0 to 100.")
+                }
+                request.percent = value
+            }
         case "display.resolution":
             known = ["hz", "hidpi"]
             if let size = rest.popFirst() {

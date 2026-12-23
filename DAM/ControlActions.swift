@@ -53,6 +53,7 @@ final class ControlActions {
 
     static let commands: Set<String> = ["setup.list", "setup.apply", "setup.save", "audio.list", "audio.set",
                                         "display.main", "display.resolution", "display.mirror", "display.extend",
+                                        "display.brightness",
                                         "connect", "disconnect"]
 
     /// How long a display has to come up, or go, within what the command line waits.
@@ -112,6 +113,7 @@ final class ControlActions {
         case "display.resolution": withDisplay(name, reply) { self.resolution(of: $0, request, reply) }
         case "display.mirror":     withDisplay(name, reply) { self.mirror($0, on: request.others ?? [], reply) }
         case "display.extend":     withDisplay(name, reply) { self.extend($0, reply) }
+        case "display.brightness": withDisplay(name, reply) { self.brightness(of: $0, request.percent, reply) }
         case "connect":            request.name == nil ? listTargets(reply) : withTarget(name, reply) { self.connect($0, reply) }
         case "disconnect":         withTarget(name, reply) { self.disconnect($0, reply) }
         default:                   reply(.failure("Unknown command \(request.command)."))
@@ -271,6 +273,24 @@ final class ControlActions {
         let set = { [self] in video.setMode(mode, for: display.cgDisplayID, completion: report(done, reply)) }
         // Freed from its virtual display first, as the menu does.
         if video.hasVirtualAnchor(for: display.name) { video.disableVirtualAnchor(for: display, completion: set) } else { set() }
+    }
+
+    /// Sets the brightness, or says what it is. DDC is turned on only in Settings, which warns.
+    private func brightness(of display: DisplayInfo, _ percent: Int?, _ reply: @escaping Reply) {
+        let brightness = Brightness.shared
+        guard brightness.method(for: display) != nil else {
+            return reply(.failure("\(display.label)'s brightness can't be set from here."))
+        }
+        guard let percent else {
+            guard let level = brightness.level(of: display) else {
+                return reply(ControlResponse(ok: true, message: "\(display.label)'s brightness isn't known: nothing was sent to it yet."))
+            }
+            return reply(ControlResponse(ok: true, message: "\(display.label) is at \(Int((level * 100).rounded()))%."))
+        }
+        brightness.set(Double(percent) / 100, for: display) {
+            reply($0.map { .failure("\(display.label)'s brightness could not be set: \($0).") }
+                  ?? ControlResponse(ok: true, message: "\(display.label) is at \(percent)%."))
+        }
     }
 
     // MARK: - Connecting

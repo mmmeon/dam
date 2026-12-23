@@ -329,6 +329,7 @@ final class SettingsWindowController: NSWindowController {
                                "DisplayPort display. Unchecked, the previous output is restored.",
                          action: { VisibilityPreferences.followNewDisplayAudio = $0 }),
             ]),
+            ("Monitor Brightness:", ddcControls()),
             ("Startup:", [
                 launchAtLoginCheckbox(),
             ]),
@@ -343,6 +344,35 @@ final class SettingsWindowController: NSWindowController {
             ]),
             ("Screen Mirroring:", [extraRow]),
         ])
+    }
+
+    /// The box for using monitors' own controls, turned on only once the user knows the risk.
+    private func ddcControls() -> [NSView] {
+        weak var box: NSButton?
+        let view = checkbox(title: "Use monitors' own controls (DDC)", isOn: DDCSettings.isOn,
+                            help: "The brightness sliders in the menu set a monitor's own brightness, by commands over " +
+                                  "its video cable. A monitor that takes none is dimmed instead, as all are while this " +
+                                  "is unchecked: the picture is darkened and the backlight stays as it is.") { on in
+            if on, !Self.confirmsDDC() {
+                box?.state = .off
+                return
+            }
+            Brightness.shared.useDDC(on)
+        }
+        box = view as? NSButton
+        guard DDCSettings.wasStopped else { return [view] }
+        return [view, smallNote("\(AppIdentity.name) turned this off: the Mac or a monitor stopped responding while it was used.")]
+    }
+
+    private static func confirmsDDC() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Use monitors' own brightness controls?"
+        alert.informativeText = "\(AppIdentity.name) sends monitors commands over their video cables (DDC). On some Macs this " +
+                                "can freeze the whole Mac until it restarts, so save your work before moving a brightness " +
+                                "slider. If that happens, \(AppIdentity.name) turns this off again."
+        alert.addButton(withTitle: "Turn On")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// The launch-at-login box, which shows what macOS did with the change rather than what
@@ -854,10 +884,11 @@ final class SettingsWindowController: NSWindowController {
     }
 
     /// What the General tab shows that changes outside it: the outputs to speak through, by
-    /// label, and whether the Screen Mirroring item is shown.
+    /// label, whether the Screen Mirroring item is shown, and whether DDC is on or was stopped.
     private func generalState() -> GeneralState {
         GeneralState(outputs: audioManager.allOutputDevices.map { "\($0.id) \($0.label)" },
-                     extraShown: ScreenMirroringPanel.isExtraVisible)
+                     extraShown: ScreenMirroringPanel.isExtraVisible,
+                     usesDDC: DDCSettings.isOn, ddcStopped: DDCSettings.wasStopped)
     }
 
     /// The devices the Devices tab lists. Their checkboxes and nicknames change only there.
@@ -3024,6 +3055,8 @@ private struct MoonlightState: Equatable {
 private struct GeneralState: Equatable {
     var outputs: [String] = []
     var extraShown = false
+    var usesDDC = false
+    var ddcStopped = false
 }
 
 /// The devices the Devices tab lists, to tell when it must be rebuilt.
