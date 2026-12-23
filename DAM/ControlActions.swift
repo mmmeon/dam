@@ -275,7 +275,7 @@ final class ControlActions {
         if video.hasVirtualAnchor(for: display.name) { video.disableVirtualAnchor(for: display, completion: set) } else { set() }
     }
 
-    /// Sets the brightness, or says what it is. DDC is turned on only in the menu, which warns.
+    /// Sets the brightness, or says what it is. DDC is turned on only in Settings, which warns.
     private func brightness(of display: DisplayInfo, _ percent: Int?, _ reply: @escaping Reply) {
         let brightness = Brightness.shared
         guard brightness.method(for: display) != nil else {

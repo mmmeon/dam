@@ -122,17 +122,87 @@ final class BrightnessTests: XCTestCase {
         port.hang.signal()
     }
 
-    func testAMonitorTurnedOffByDAMSaysSoUntilTurnedOnAgain() {
-        let monitor = "test-\(UUID().uuidString)"
-        XCTAssertFalse(DDCSettings.isOn(monitor), "off unless turned on")
-        DDCSettings.turn(true, for: monitor)
-        XCTAssertTrue(DDCSettings.isOn(monitor))
-        DDCSettings.turn(false, for: monitor, stopped: true)
-        XCTAssertFalse(DDCSettings.isOn(monitor))
-        XCTAssertTrue(DDCSettings.wasStopped(monitor))
-        DDCSettings.turn(true, for: monitor)
-        XCTAssertFalse(DDCSettings.wasStopped(monitor))
-        DDCSettings.turn(false, for: monitor)
+    // MARK: - One switch for all monitors
+
+    private let tv = DisplayInfo(id: "tv", name: "tv", isConnected: true, cgDisplayID: 0xFFFF_FFF0, isMirroring: false, isBuiltIn: false)
+
+    /// Brightness whose monitors are all reached by `port`, and dimmed as `shown`.
+    private func brightness(_ port: Port?) -> Brightness {
+        let dimmer = dimmer()
+        addTeardownBlock { ["on", "stopped", "levels"].forEach { UserDefaults.dam.removeObject(forKey: "\(AppIdentity.shortID).ddc.\($0)") } }
+        return Brightness(notes: notes, findPort: { _ in port }, makeDimmer: { _ in dimmer }, isAsleep: { _ in false })
+    }
+
+    private func set(_ level: Double, _ brightness: Brightness) -> String? {
+        let done = expectation(description: "answered")
+        var failure: String?
+        brightness.set(level, for: tv) { failure = $0; done.fulfill() }
+        wait(for: [done], timeout: 2)
+        return failure
+    }
+
+    func testMonitorsAreDimmedUnlessDDCIsTurnedOn() {
+        let port = Port(), brightness = brightness(port)
+        XCTAssertEqual(brightness.method(for: tv), .dimming)
+        XCTAssertNil(set(0.5, brightness))
+        XCTAssertEqual(port.sent, [])
+        brightness.useDDC(true)
+        XCTAssertEqual(brightness.method(for: tv), .ddc)
+        XCTAssertEqual(brightness.level(of: tv), 0.5, "still dimmed")
+        XCTAssertNil(set(0.8, brightness))
+        XCTAssertEqual(port.sent, [80])
+        XCTAssertEqual(shown, own, "no longer dimmed as well")
+        XCTAssertEqual(brightness.level(of: tv), 0.8)
+        brightness.useDDC(false)
+        XCTAssertEqual(brightness.method(for: tv), .dimming)
+    }
+
+    func testAMonitorWithoutAPortIsDimmed() {
+        let brightness = brightness(nil)
+        brightness.useDDC(true)
+        XCTAssertEqual(brightness.method(for: tv), .dimming)
+    }
+
+    func testAMonitorThatRefusesIsDimmedUntilConnectedAgain() {
+        let port = Port(), brightness = brightness(port)
+        port.answer = kIOReturnNotReady
+        brightness.useDDC(true)
+        XCTAssertNil(set(0.5, brightness), "dimmed to the level asked for")
+        XCTAssertTrue(shown.isClose(to: own.scaled(by: 0.575)))
+        XCTAssertEqual(brightness.method(for: tv), .dimming)
+        XCTAssertNil(set(0.4, brightness))
+        XCTAssertEqual(port.sent, [50], "not sent any more")
+        XCTAssertTrue(DDCSettings.isOn, "other monitors may take it")
+        brightness.forgetAllBut(online: [tv.cgDisplayID])
+        XCTAssertEqual(brightness.method(for: tv), .dimming)
+        brightness.forgetAllBut(online: [])
+        port.answer = kIOReturnSuccess
+        XCTAssertNil(set(0.6, brightness))
+        XCTAssertEqual(port.sent, [50, 60])
+        XCTAssertEqual(shown, own)
+    }
+
+    func testOneRefusalAfterOthersWereTakenIsAnError() {
+        let port = Port(), brightness = brightness(port)
+        brightness.useDDC(true)
+        XCTAssertNil(set(0.5, brightness))
+        port.answer = kIOReturnNotReady
+        XCTAssertEqual(set(0.6, brightness), "its port refused (0xe00002d8)")
+        XCTAssertEqual(brightness.method(for: tv), .ddc)
+        XCTAssertEqual(brightness.level(of: tv), 0.5)
+    }
+
+    func testDDCFoundInUseAtLaunchIsTurnedOffUntilTurnedOnAgain() {
+        let brightness = brightness(Port())
+        brightness.useDDC(true)
+        brightness.stopIfNoted()
+        XCTAssertTrue(DDCSettings.isOn, "nothing was being sent")
+        XCTAssertTrue(notes.add("tv"))
+        brightness.stopIfNoted()
+        XCTAssertFalse(DDCSettings.isOn)
+        XCTAssertTrue(DDCSettings.wasStopped)
+        brightness.useDDC(true)
+        XCTAssertFalse(DDCSettings.wasStopped)
     }
 
     // MARK: - Dimming

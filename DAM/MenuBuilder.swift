@@ -290,25 +290,13 @@ private func displaySubmenu(for display: DisplayInfo, context: MenuContext, info
     return submenu
 }
 
-/// "Brightness" with its slider, and for a monitor whether it is set by the monitor's own
-/// control; none for a display whose device has its own.
+/// "Brightness" with its slider, which says when it sets the monitor's own; none for a display
+/// whose device has its own control.
 private func brightnessItems(for display: DisplayInfo) -> [NSMenuItem] {
-    let brightness = Brightness.shared
-    guard let method = brightness.method(for: display) else { return [] }
+    guard let method = Brightness.shared.method(for: display) else { return [] }
     let slider = NSMenuItem()
-    slider.view = BrightnessSliderView(display: display, level: brightness.level(of: display))
-    let items = [sectionHeader("Brightness"), slider]
-    guard method != .panel else { return items }
-    let ddc = NSMenuItem(title: "Use Monitor's Own Control (DDC)",
-                         action: brightness.canUseDDC(display) ? #selector(AppDelegate.toggleDDC(_:)) : nil, keyEquivalent: "")
-    ddc.representedObject = display
-    ddc.state = method == .ddc ? .on : .off
-    ddc.toolTip = method == .ddc
-        ? "The slider sets the monitor's own brightness. It can't be read, so the slider shows what was last sent."
-        : DDCSettings.wasStopped(DDC.key(for: display.cgDisplayID))
-            ? "\(AppIdentity.name) turned this off: the Mac or the monitor stopped responding while it was used."
-            : "Unchecked, \(AppIdentity.name) darkens the picture and leaves the monitor's backlight as it is."
-    return items + [ddc]
+    slider.view = BrightnessSliderView(display: display, level: Brightness.shared.level(of: display))
+    return [sectionHeader(method == .ddc ? "Brightness (DDC)" : "Brightness"), slider]
 }
 
 /// "Keep This Screen Off", for a built-in screen that is broken; needs another display to

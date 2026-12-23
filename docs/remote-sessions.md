@@ -129,7 +129,8 @@ refused.
 - `display resolution` without a size lists the sizes. With one it takes HiDPI where there is
   one, unless told `--hidpi no`, and the refresh rate nearest the current one, unless told `--hz`.
 - `display brightness` without a percentage says what it is. A monitor's picture is darkened, or
-  its own brightness set where DDC is turned on for it in the menu; a script can't turn that on.
+  its own brightness set if DDC is turned on in Settings and the monitor takes it; a script can't
+  turn that on.
 - `display mirror` makes exactly the others given mirror the first display.
 - `connect` without a name lists the AirPlay displays, iPads and OpenDisplay receivers in
   reach. Where one iPad is there both ways, `sidecar:NAME` or `opendisplay:NAME` tells them

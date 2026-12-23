@@ -3,10 +3,10 @@
 //
 //  Sets a monitor's own brightness, by DDC/CI over its video cable. This can go badly wrong: on
 //  some Intel Macs a request can hang in the kernel, and WindowServer and the whole Mac with
-//  it. So it is used only for monitors the user turned it on for, and only ever sends: the
+//  it. So it is used only once the user turned it on in Settings, and only ever sends: the
 //  hang came with asking a monitor to reply, which many ports don't support. A note is on disk
 //  while anything is being sent; one found at launch means the Mac went down meanwhile, and
-//  turns DDC off for that monitor.
+//  turns DDC off.
 //
 
 import CoreGraphics

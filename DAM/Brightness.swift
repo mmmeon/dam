@@ -2,8 +2,8 @@
 //  Brightness.swift
 //
 //  How bright each of the Mac's own displays is: the built-in panel by its backlight, and a
-//  monitor by darkening its picture, or, where the user turned that on, by its own brightness
-//  control (DDC.swift).
+//  monitor by darkening its picture, or, if the user turned that on and it takes the commands, by
+//  its own brightness control (DDC.swift).
 //
 
 import AppKit
@@ -123,23 +123,20 @@ private enum PanelBacklight {
 
 // MARK: - Settings
 
-/// Which monitors DDC is on for, by `DDC.key`, and what was last sent to each.
+/// Whether monitors' own controls (DDC) are used, and what was last sent to each, by `DDC.key`.
 enum DDCSettings {
     private static let onKey = "\(AppIdentity.shortID).ddc.on"
     private static let stoppedKey = "\(AppIdentity.shortID).ddc.stopped"
     private static let levelsKey = "\(AppIdentity.shortID).ddc.levels"
 
-    private static func set(_ key: String) -> Set<String> { Set(UserDefaults.dam.stringArray(forKey: key) ?? []) }
-
-    static func isOn(_ monitor: String) -> Bool { set(onKey).contains(monitor) }
+    static var isOn: Bool { UserDefaults.dam.bool(forKey: onKey) }
 
     /// Whether DAM turned it off, as the Mac or a request hung.
-    static func wasStopped(_ monitor: String) -> Bool { set(stoppedKey).contains(monitor) }
+    static var wasStopped: Bool { UserDefaults.dam.bool(forKey: stoppedKey) }
 
-    static func turn(_ on: Bool, for monitor: String, stopped: Bool = false) {
-        UserDefaults.dam.set((on ? set(onKey).union([monitor]) : set(onKey).subtracting([monitor])).sorted(), forKey: onKey)
-        UserDefaults.dam.set((stopped ? set(stoppedKey).union([monitor]) : set(stoppedKey).subtracting([monitor])).sorted(),
-                             forKey: stoppedKey)
+    static func turn(_ on: Bool, stopped: Bool = false) {
+        UserDefaults.dam.set(on, forKey: onKey)
+        UserDefaults.dam.set(stopped, forKey: stoppedKey)
     }
 
     static func level(_ monitor: String) -> Double? {
@@ -161,23 +158,52 @@ final class Brightness {
 
     enum Method: Equatable { case panel, dimming, ddc }
 
-    /// Called when a monitor's method changed.
+    /// Called when DDC was turned on or off, or a monitor refused it.
     var onChange: (() -> Void)?
 
     private weak var video: VideoManager?
     private var dimmers: [CGDirectDisplayID: DisplayDimmer] = [:]
-    private var senders: [CGDirectDisplayID: (key: String, sender: DDCSender)] = [:]
+    private var links: [CGDirectDisplayID: Link] = [:]
     private var watch: Timer?
 
-    private init() {}
+    /// What DDC knows of a connected monitor.
+    private struct Link {
+        let monitor: String
+        /// Nil once it refused, and then it is dimmed.
+        var sender: DDCSender?
+        var hasTaken = false
+    }
 
-    /// Before anything can be sent: turns DDC off for a monitor the Mac went down with.
-    func configure(video: VideoManager, notes: DDCNotes = DDCNotes()) {
+    private let notes: DDCNotes
+    private let findPort: (CGDirectDisplayID) -> DDCTransport?
+    private let makeDimmer: (CGDirectDisplayID) -> DisplayDimmer
+    private let isAsleep: (CGDirectDisplayID) -> Bool
+
+    init(notes: DDCNotes = DDCNotes(),
+         findPort: @escaping (CGDirectDisplayID) -> DDCTransport? = { DDCPort(display: $0) },
+         makeDimmer: @escaping (CGDirectDisplayID) -> DisplayDimmer = { DisplayDimmer(display: $0) },
+         isAsleep: @escaping (CGDirectDisplayID) -> Bool = { CGDisplayIsAsleep($0) != 0 }) {
+        self.notes = notes
+        self.findPort = findPort
+        self.makeDimmer = makeDimmer
+        self.isAsleep = isAsleep
+    }
+
+    /// Before anything can be sent: turns DDC off if the Mac went down while it was used.
+    func configure(video: VideoManager) {
         self.video = video
-        for monitor in notes.takeAll() {
-            brightnessLog.error("\(monitor, privacy: .public): still being sent to when DAM last stopped; DDC turned off")
-            DDCSettings.turn(false, for: monitor, stopped: true)
+        stopIfNoted()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.forgetAllBut(online: DisplayArrangement.onlineDisplayIDs())
         }
+    }
+
+    func stopIfNoted() {
+        let monitors = notes.takeAll()
+        guard !monitors.isEmpty else { return }
+        brightnessLog.error("\(monitors, privacy: .public): still being sent to when DAM last stopped; DDC turned off")
+        DDCSettings.turn(false, stopped: true)
     }
 
     /// How `display`'s brightness is set; nil for one that isn't the Mac's own, as an AirPlay,
@@ -187,7 +213,7 @@ final class Brightness {
         guard id != 0, display.isConnected, !display.isSidecar, !display.isStreaming,
               video?.allAirPlayDevices.contains(where: { $0.cgDisplayID == id }) != true else { return nil }
         if display.isBuiltIn { return BuiltInScreen.shared.isKeptOff || PanelBacklight.level(of: id) == nil ? nil : .panel }
-        return DDCSettings.isOn(DDC.key(for: id)) ? .ddc : .dimming
+        return DDCSettings.isOn && link(for: id)?.sender != nil ? .ddc : .dimming
     }
 
     /// From 0 to 1; nil when it can't be set, or for DDC when nothing was sent yet, as the
@@ -196,7 +222,10 @@ final class Brightness {
         switch method(for: display) {
         case .panel:   return PanelBacklight.level(of: display.cgDisplayID)
         case .dimming: return dimmers[display.cgDisplayID]?.level ?? 1
-        case .ddc:     return DDCSettings.level(DDC.key(for: display.cgDisplayID))
+        case .ddc:
+            // Still dimmed from before, until it takes a command.
+            if let dimmer = dimmers[display.cgDisplayID], dimmer.level < 1 { return dimmer.level }
+            return DDCSettings.level(DDC.key(for: display.cgDisplayID))
         case nil:      return nil
         }
     }
@@ -208,29 +237,37 @@ final class Brightness {
         case .panel:
             completion?(PanelBacklight.setLevel(level, of: id) ? nil : "macOS refused")
         case .dimming:
-            let dimmer = dimmers[id] ?? DisplayDimmer(display: id)
+            let dimmer = dimmers[id] ?? makeDimmer(id)
             dimmers[id] = dimmer
             let ok = dimmer.set(level)
             watchDimmed()
             completion?(ok ? nil : "macOS refused")
         case .ddc:
             // A display asleep, or changing, is no time to send it anything.
-            guard CGDisplayIsAsleep(id) == 0 else { completion?("it is asleep"); return }
-            guard let sender = sender(for: id) else { completion?("its port wasn't found"); return }
-            let monitor = DDC.key(for: id)
+            guard !isAsleep(id) else { completion?("it is asleep"); return }
+            guard let link = link(for: id), let sender = link.sender else { completion?("its port wasn't found"); return }
             sender.set(level) { [weak self] answer in
-                guard answer != kIOReturnSuccess else {
-                    DDCSettings.setLevel(level, for: monitor)
+                guard let self else { return }
+                let isCurrent = self.links[id]?.sender === sender
+                switch answer {
+                case kIOReturnSuccess:
+                    DDCSettings.setLevel(level, for: link.monitor)
+                    if isCurrent { self.links[id]?.hasTaken = true }
+                    // The two would add up.
+                    if isCurrent, let dimmer = self.dimmers.removeValue(forKey: id), dimmer.level < 1 { _ = dimmer.set(1) }
                     completion?(nil)
-                    return
+                case kIOReturnTimeout:
+                    completion?("it didn't answer in time")
+                case _ where isCurrent && self.links[id]?.hasTaken == false:
+                    // It takes none, by this cable at least: dimmed, until it is connected again.
+                    self.links[id]?.sender = nil
+                    self.set(level, for: display, completion: completion)
+                    self.onChange?()
+                default:
+                    // Its port is looked for again the next time, as it may be another by now.
+                    if isCurrent { self.links[id] = nil }
+                    completion?("its port refused (\(String(format: "0x%08x", answer)))")
                 }
-                // One that never took any is dimmed again, rather than left a slider that does nothing.
-                if answer != kIOReturnTimeout, DDCSettings.isOn(monitor), DDCSettings.level(monitor) == nil {
-                    SpeechSynthesizer.shared.announce(Spoken.takesNoBrightness(display.label))
-                    self?.useDDC(false, for: display)
-                }
-                completion?(answer == kIOReturnTimeout ? "it didn't answer in time"
-                                : "its port refused (\(String(format: "0x%08x", answer)))")
             }
         case nil:
             completion?("it has its own control")
@@ -239,32 +276,28 @@ final class Brightness {
 
     // MARK: DDC
 
-    /// Whether DDC could be turned on for `display`; finds its port and sends nothing.
-    func canUseDDC(_ display: DisplayInfo) -> Bool {
-        method(for: display) == .ddc || (method(for: display) == .dimming && DDCPort(display: display.cgDisplayID) != nil)
-    }
-
-    func useDDC(_ on: Bool, for display: DisplayInfo) {
-        guard method(for: display) == (on ? .dimming : .ddc) else { return }
-        // The two would add up.
-        if on, let dimmer = dimmers.removeValue(forKey: display.cgDisplayID), dimmer.level < 1 { _ = dimmer.set(1) }
-        senders[display.cgDisplayID] = nil
-        DDCSettings.turn(on, for: DDC.key(for: display.cgDisplayID))
+    func useDDC(_ on: Bool, stopped: Bool = false) {
+        links = [:]
+        DDCSettings.turn(on, stopped: stopped)
         onChange?()
     }
 
-    /// The sender for the monitor `id` is now, as another can take its ID.
-    private func sender(for id: CGDirectDisplayID) -> DDCSender? {
+    /// Monitors that left are tried anew when they are back, as by another cable.
+    func forgetAllBut(online ids: [CGDirectDisplayID]) {
+        links = links.filter { ids.contains($0.key) }
+    }
+
+    /// The link to the monitor `id` is now, as another can take its ID; nil when no port is
+    /// its. Finding the port sends nothing.
+    private func link(for id: CGDirectDisplayID) -> Link? {
         let monitor = DDC.key(for: id)
-        if let known = senders[id], known.key == monitor { return known.sender }
-        guard let port = DDCPort(display: id) else { return nil }
-        let sender = DDCSender(key: monitor, transport: port)
-        sender.onStuck = { [weak self] in
-            DDCSettings.turn(false, for: monitor, stopped: true)
-            self?.onChange?()
-        }
-        senders[id] = (monitor, sender)
-        return sender
+        if let known = links[id], known.monitor == monitor { return known }
+        guard let port = findPort(id) else { return nil }
+        let sender = DDCSender(key: monitor, transport: port, notes: notes)
+        sender.onStuck = { [weak self] in self?.useDDC(false, stopped: true) }
+        let link = Link(monitor: monitor, sender: sender)
+        links[id] = link
+        return link
     }
 
     // MARK: Dimming
