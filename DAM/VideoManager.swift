@@ -276,6 +276,8 @@ final class VideoManager: ObservableObject {
     /// How many changes the user asked for (mirror, extend, main, positions, resolution) have
     /// been begun, so a step DAM takes later can tell that one came meanwhile.
     var displayChangesBegun = 0
+    /// How many of those have yet to land.
+    var displayChangesLanding = 0
 
     /// Start continuous Bonjour discovery. Call once on launch; runs until the app quits.
     func startDiscovery() {
@@ -1079,6 +1081,9 @@ final class VideoManager: ObservableObject {
         let start = Self.configureDisplays(in: .permanently, { configure($0); return true }) { err in
             if err != .success { mirrorLog.error("CompleteDisplayConfiguration err=\(err.rawValue)") }
             DispatchQueue.main.asyncAfter(deadline: .now() + settle) { [weak self] in
+                self?.displayChangesLanding -= 1
+                // Held off while this was landing; after `completion`, which may go on to another.
+                defer { self?.keepStreamingDisplayOffMain() }
                 self?.mergeDevices()
                 guard !reported else {
                     if err != .success { lateFailure?() }
@@ -1090,6 +1095,7 @@ final class VideoManager: ObservableObject {
         }
         if case .failed(let begin) = start { return completion(.failure(.configuration(begin))) }
         displayChangesBegun += 1
+        displayChangesLanding += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
             guard !reported else { return }
             reported = true
@@ -1522,7 +1528,8 @@ final class VideoManager: ObservableObject {
                 if CGDisplayMirrorsDisplay(cgID) != 0 { idToName[cgID] = "Built-in Display" }
                 continue
             }
-            if let name = ioKitNameCache[cgID] {
+            // One of DAM's streaming displays has no IODisplayConnect entry either.
+            if let name = streamingDisplays.first(where: { $0.id == cgID })?.name ?? ioKitNameCache[cgID] {
                 idToName[cgID] = name
             } else if let name = displayNameFromIOKit(cgID) ?? DisplayRegistry.productName(for: cgID) {
                 ioKitNameCache[cgID] = name

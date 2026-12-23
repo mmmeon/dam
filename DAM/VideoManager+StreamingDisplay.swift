@@ -98,8 +98,10 @@ extension VideoManager {
         let streamingIDs = streamingDisplayIDs.subtracting(standInDisplayIDs)
         guard streamingIDs.contains(where: { CGDisplayIsMain($0) != 0 }),
               !streamingDisplayIsMainByChoice,
-              // Placing one puts main back itself; the others' commits would race this one.
-              !displayChangeInFlight else { return }
+              // Placing one puts main back itself; the others' commits would race this one, as
+              // would one the user asked for, which may be moving main off it: made main again
+              // with nothing left to change, a commit takes 10 s.
+              !displayChangeInFlight, displayChangesLanding == 0 else { return }
         // Displays showing their own desktop, on their own or through an anchor; a disabled
         // one stays online but has no screen.
         let candidates = (allConnectedDisplays + allAirPlayDevices).filter {
