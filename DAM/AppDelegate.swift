@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sessionCoordinator?.endAll()
         sessionWatcher?.stop()
         controlServer?.stop()
+        AWDLHold.shared.stop()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -160,6 +161,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || self.webStream.viewerCount > 0 || self.sessionCoordinator?.sessions.isEmpty == false
         }
         WakeGuard.shared.start()
+        AWDLHold.shared.streamsOverWiFi = { [weak self] in
+            guard let self else { return false }
+            let local: Set<String> = ["127.0.0.1", "::1", "localhost"]
+            return self.openDisplay.receivers.contains { $0.transport == .wifi }
+                || self.moonlightHost.launches.contains { !$0.clientAddress.isEmpty && !local.contains($0.clientAddress) }
+                || self.webStream.viewerCount > 0
+        }
+        AWDLHold.shared.sidecarOverWiFi = { [weak self] in
+            self?.sidecarManager.devices.contains { $0.isConnected && $0.link == .wifi } ?? false
+        }
+        AWDLHold.shared.onChange = { [weak self] in self?.settingsWindow?.awdlHoldDidChange() }
+        AWDLHold.shared.start()
         AudioOutputPicker.shared.configure(audioManager: audioManager)
         MirrorPicker.shared.configure(videoManager: videoManager)
         MainDisplayPicker.shared.configure(videoManager: videoManager)
@@ -335,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Lists the receivers again where they are offered for connecting, when what is listed
     /// of them changed; their status is for Settings alone, which follows it each time.
     private func openDisplayChanged() {
+        AWDLHold.shared.evaluate()
         let shown = !openDisplay.isRunning ? [] : openDisplay.receivers.map { receiver -> OpenDisplaySender.Receiver in
             var receiver = receiver
             receiver.status = ""
@@ -349,6 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func rebuild() {
+        AWDLHold.shared.evaluate()
         // Every display, those hidden from the menu bar and Touch Bar too, which hides no more.
         let apps = videoManager.streamingDisplays.filter { $0.standsInFor == nil }.compactMap { streaming in
             videoManager.allConnectedDisplays.first { $0.cgDisplayID == streaming.id }

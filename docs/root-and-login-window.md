@@ -1,6 +1,6 @@
 # Root, AWDL and the login window
 
-*Notes, 2026-10-20. Nothing here is built into DAM yet; `tools/loginprobe` is the first test.*
+*Notes, 2026-10-20; the AWDL hold was built on 2026-12-22 (see below).*
 
 ## Summary
 
@@ -45,6 +45,32 @@ unaffected either way. Before building it, check that AWDL is the cause:
 
     sudo ifconfig awdl0 down    # during an OpenDisplay session over Wi-Fi; compare
     sudo ifconfig awdl0 up      # put it back
+
+**Measured, 2026-12-22.** OpenDisplay to the iPad over Wi-Fi at 20 Mbit/s, back to back,
+with `tools/latency show` keeping the picture changing: with AWDL held off by a loop of
+`ifconfig awdl0 down`, 29–31 ms from screen to iPad (95th percentile 34–37 ms), 60 fps, no
+stalls; with it on, 49–214 ms (95th percentile 216–1177 ms), 2–4 stalls every 5 s and 29% of
+pings to the iPad lost, while pings to the router stayed clean. A single `ifconfig awdl0 down`
+misleads: macOS turns AWDL back on within 30 s.
+
+**Built: the AWDL hold.** Settings › Streaming › General › Wi-Fi, "Keep AirDrop's Wi-Fi off
+while streaming over Wi-Fi", off at first.
+
+- `DAMAWDLHelper/` is a LaunchDaemon (`/Library/LaunchDaemons/mmmeon.dam.awdl.plist`, the
+  binary in `/Library/PrivilegedHelperTools`), built and signed by `tools/awdlhelper/build`
+  into DAM.app and installed through the same administrator dialog as the login window
+  agent. Its enforcement (`AWDLEnforcement.swift`) is Stop Stutter's, kept under its MIT
+  notice: ioctls, `RTM_IFINFO` events with a 1 s check behind them, writes only when wrong,
+  the restore marker in `/private/var/db/mmmeon.dam.awdl`.
+- DAM reaches it over XPC (`AWDLHoldService.swift`); each end requires the other's identifier
+  signed by the same team (`setConnectionCodeSigningRequirement` / `setCodeSigningRequirement`,
+  macOS 13), so ad hoc builds never talk. DAM renews a 10 s lease every 2 s; a lease that
+  runs out, a connection that drops, or the daemon being stopped puts AWDL back up.
+- It exits after 60 s with nothing to do; launchd starts it on DAM's next connection and at
+  startup, which acts on a marker a crash left.
+- DAM holds while the Mac is on Wi-Fi and an OpenDisplay receiver streams over Wi-Fi, a
+  Moonlight client not on this Mac streams, or the HTTP stream has a viewer; never while
+  wireless Sidecar is connected (`AWDLHold.swift`, `AppDelegate`).
 
 **Patterns worth borrowing, AWDL or not:**
 

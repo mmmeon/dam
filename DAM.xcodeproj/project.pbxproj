@@ -105,6 +105,7 @@
 		DD100B0A2F8D607C0090E7A0 /* DisplayNicknameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD100A0A2F8D607C0090E7A0 /* DisplayNicknameTests.swift */; };
 		DD100B1B2F8D607C0090E7A1 /* StreamingDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD100A1B2F8D607C0090E7A1 /* StreamingDisplayTests.swift */; };
 		AB300C032F8D60790090E796 /* RemoteSessionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB300B032F8D60790090E796 /* RemoteSessionsTests.swift */; };
+		3510FCF5F89954FBD7996E88 /* AWDLHoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19789B68C565ED6546CFE46C /* AWDLHoldTests.swift */; };
 		EB94268BD6DA23691BCF4FD9 /* OpenDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63988274234B083F5858F28E /* OpenDisplayTests.swift */; };
 		3574EAA6216A48EEBA6BBE4A /* MoonlightPairingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9735AC4A58E6545843504CEA /* MoonlightPairingTests.swift */; };
 		CFDD9A328A7A0EA0990B70EF /* MoonlightHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4455386FE67430944B0A55CB /* MoonlightHostTests.swift */; };
@@ -130,6 +131,8 @@
 		1C8B9F037DE70D78D298448D /* WebStreamAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372C7B8E893CD1AC0E6E4C5B /* WebStreamAccess.swift */; };
 		1F1E14BD6C3DA11EBB22BF6F /* OpenDisplaySender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17FA4882FAC63BD4612F54C0 /* OpenDisplaySender.swift */; };
 		052EED12F9424D6C55EB5841 /* OpenDisplayTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6300124031447B685BFFAA17 /* OpenDisplayTransport.swift */; };
+		9CEE38D5B782376D37A5C933 /* AWDLHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37D5B343F51AA968A3204EAC /* AWDLHold.swift */; };
+		B7535AED86ECED61190A516A /* AWDLHoldService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FD797B3CD965E6142C89BC7 /* AWDLHoldService.swift */; };
 		462201BA38CC9F2384C220DF /* OpenDisplayAccessory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AC1AE0C25C6DB5E279B919E /* OpenDisplayAccessory.swift */; };
 		9B6B561047451DD75A09A753 /* OpenDisplayProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50EE8E2FE70AB3F9AFC37A0 /* OpenDisplayProtocol.swift */; };
 		3AFBEAD2E1BBF03AFA1A8BEC /* MP4FragmenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA07475618CF8DB04DE3FB9 /* MP4FragmenterTests.swift */; };
@@ -249,6 +252,7 @@
 		DD100A0A2F8D607C0090E7A0 /* DisplayNicknameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayNicknameTests.swift; sourceTree = "<group>"; };
 		DD100A1B2F8D607C0090E7A1 /* StreamingDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingDisplayTests.swift; sourceTree = "<group>"; };
 		AB300B032F8D60790090E796 /* RemoteSessionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSessionsTests.swift; sourceTree = "<group>"; };
+		19789B68C565ED6546CFE46C /* AWDLHoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWDLHoldTests.swift; sourceTree = "<group>"; };
 		63988274234B083F5858F28E /* OpenDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplayTests.swift; sourceTree = "<group>"; };
 		9735AC4A58E6545843504CEA /* MoonlightPairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoonlightPairingTests.swift; sourceTree = "<group>"; };
 		4455386FE67430944B0A55CB /* MoonlightHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoonlightHostTests.swift; sourceTree = "<group>"; };
@@ -274,6 +278,8 @@
 		372C7B8E893CD1AC0E6E4C5B /* WebStreamAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebStreamAccess.swift; sourceTree = "<group>"; };
 		17FA4882FAC63BD4612F54C0 /* OpenDisplaySender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplaySender.swift; sourceTree = "<group>"; };
 		6300124031447B685BFFAA17 /* OpenDisplayTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplayTransport.swift; sourceTree = "<group>"; };
+		37D5B343F51AA968A3204EAC /* AWDLHold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWDLHold.swift; sourceTree = "<group>"; };
+		6FD797B3CD965E6142C89BC7 /* AWDLHoldService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWDLHoldService.swift; sourceTree = "<group>"; };
 		9AC1AE0C25C6DB5E279B919E /* OpenDisplayAccessory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplayAccessory.swift; sourceTree = "<group>"; };
 		F50EE8E2FE70AB3F9AFC37A0 /* OpenDisplayProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDisplayProtocol.swift; sourceTree = "<group>"; };
 		3BA07475618CF8DB04DE3FB9 /* MP4FragmenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MP4FragmenterTests.swift; sourceTree = "<group>"; };
@@ -404,6 +410,8 @@
 				A327655CF2C53297256286B4 /* WebStream.swift */,
 				372C7B8E893CD1AC0E6E4C5B /* WebStreamAccess.swift */,
 				17FA4882FAC63BD4612F54C0 /* OpenDisplaySender.swift */,
+				37D5B343F51AA968A3204EAC /* AWDLHold.swift */,
+				6FD797B3CD965E6142C89BC7 /* AWDLHoldService.swift */,
 				9AC1AE0C25C6DB5E279B919E /* OpenDisplayAccessory.swift */,
 				6300124031447B685BFFAA17 /* OpenDisplayTransport.swift */,
 				F50EE8E2FE70AB3F9AFC37A0 /* OpenDisplayProtocol.swift */,
@@ -458,6 +466,7 @@
 				AC0A00092F8D607C0090E7A1 /* DisplayStreamCaptureTests.swift */,
 				DD100A1B2F8D607C0090E7A1 /* StreamingDisplayTests.swift */,
 				AB300B032F8D60790090E796 /* RemoteSessionsTests.swift */,
+				19789B68C565ED6546CFE46C /* AWDLHoldTests.swift */,
 				63988274234B083F5858F28E /* OpenDisplayTests.swift */,
 				9735AC4A58E6545843504CEA /* MoonlightPairingTests.swift */,
 				4455386FE67430944B0A55CB /* MoonlightHostTests.swift */,
@@ -607,7 +616,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# DAM's login window agent (DAMLoginAgent/), next to DAM's executable, signed as DAM is;\n# built only when its sources changed (tools/loginagent/build).\nexec \"$SRCROOT/tools/loginagent/build\" \"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/DAMLoginAgent\" \"${EXPANDED_CODE_SIGN_IDENTITY:--}\"\n";
+			shellScript = "# DAM's login window agent (DAMLoginAgent/), next to DAM's executable, signed as DAM is;\n# built only when its sources changed (tools/loginagent/build).\n\"$SRCROOT/tools/loginagent/build\" \"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/DAMLoginAgent\" \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" || exit 1\n# And its AWDL helper (DAMAWDLHelper/, tools/awdlhelper/build).\nexec \"$SRCROOT/tools/awdlhelper/build\" \"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/DAMAWDLHelper\" \"${EXPANDED_CODE_SIGN_IDENTITY:--}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -688,6 +697,8 @@
 				E6043C4BC52D9BAB1E864C77 /* WebStream.swift in Sources */,
 				1C8B9F037DE70D78D298448D /* WebStreamAccess.swift in Sources */,
 				1F1E14BD6C3DA11EBB22BF6F /* OpenDisplaySender.swift in Sources */,
+				9CEE38D5B782376D37A5C933 /* AWDLHold.swift in Sources */,
+				B7535AED86ECED61190A516A /* AWDLHoldService.swift in Sources */,
 				462201BA38CC9F2384C220DF /* OpenDisplayAccessory.swift in Sources */,
 				052EED12F9424D6C55EB5841 /* OpenDisplayTransport.swift in Sources */,
 				9B6B561047451DD75A09A753 /* OpenDisplayProtocol.swift in Sources */,
@@ -731,6 +742,7 @@
 				AC0A000A2F8D607C0090E7A1 /* DisplayStreamCaptureTests.swift in Sources */,
 				DD100B1B2F8D607C0090E7A1 /* StreamingDisplayTests.swift in Sources */,
 				AB300C032F8D60790090E796 /* RemoteSessionsTests.swift in Sources */,
+				3510FCF5F89954FBD7996E88 /* AWDLHoldTests.swift in Sources */,
 				EB94268BD6DA23691BCF4FD9 /* OpenDisplayTests.swift in Sources */,
 				3574EAA6216A48EEBA6BBE4A /* MoonlightPairingTests.swift in Sources */,
 				CFDD9A328A7A0EA0990B70EF /* MoonlightHostTests.swift in Sources */,
