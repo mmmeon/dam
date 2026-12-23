@@ -187,6 +187,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.applyRotation(rotation, for: display)
         }
         SetupController.shared.isHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
+        BuiltInScreen.shared.isHeld = { [weak self] in
+            self?.sessionCoordinator?.sessions.isEmpty == false || SetupController.shared.isApplying
+        }
+        BuiltInScreen.shared.isStreamSeen = { [weak self] id in
+            self?.openDisplay.receivers.contains { $0.displayID == id && $0.isConnected } == true
+        }
+        BuiltInScreen.shared.onChange = { [weak self] in self?.rebuild() }
+        BuiltInScreen.shared.configure(video: videoManager)
         audioManager.isPriorityHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
         SetupController.shared.onApplied = { [weak self] in self?.rebuild() }
         SetupController.shared.configure(video: videoManager, audio: audioManager)
@@ -800,6 +808,10 @@ extension AppDelegate: NSMenuDelegate {
         let wc = arrangeWindow ?? ArrangeDisplaysWindowController(videoManager: videoManager)
         arrangeWindow = wc
         wc.show()
+    }
+
+    @objc func toggleBuiltInScreen(_ sender: Any?) {
+        BuiltInScreen.shared.keepOff(!BuiltInScreen.shared.isKeptOff)
     }
 
     /// Applies the saved setup whose ID the item holds.

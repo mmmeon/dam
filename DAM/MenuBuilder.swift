@@ -260,7 +260,12 @@ private func displaySubmenu(for display: DisplayInfo, context: MenuContext, info
     submenu.addItem(header)
     info.forEach(submenu.addItem)
     var controls = actions
-    if display.cgDisplayID != 0 { controls += displayControls(for: display, video: video, canMirror: context.canMirror) }
+    let isKeptOff = display.isBuiltIn && BuiltInScreen.shared.isKeptOff
+    if display.isBuiltIn { controls.append(builtInScreenItem()) }
+    // Kept off, it mirrors another display and stays so.
+    if display.cgDisplayID != 0, !isKeptOff {
+        controls += displayControls(for: display, video: video, canMirror: context.canMirror)
+    }
     if !controls.isEmpty {
         if !info.isEmpty { submenu.addItem(.separator()) }
         controls.forEach(submenu.addItem)
@@ -278,6 +283,19 @@ private func displaySubmenu(for display: DisplayInfo, context: MenuContext, info
     }
     if let ratio = video.nativeAspectRatio(of: display) { setTrailing(ratio, on: header, in: submenu) }
     return submenu
+}
+
+/// "Keep This Screen Off", for a built-in screen that is broken; needs another display to
+/// be turned on, but none to be turned off.
+private func builtInScreenItem() -> NSMenuItem {
+    let isOn = BuiltInScreen.shared.isKeptOff
+    let item = NSMenuItem(title: "Keep This Screen Off",
+                          action: isOn || BuiltInScreen.shared.canBeOff ? #selector(AppDelegate.toggleBuiltInScreen(_:)) : nil,
+                          keyEquivalent: "")
+    item.state = isOn ? .on : .off
+    item.toolTip = "For a broken screen: it goes black and mirrors another display, so no window or pointer is lost on it. "
+        + "It is lit again while no other display is connected."
+    return item
 }
 
 /// "Connected over USB", with the link's symbol.

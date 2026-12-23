@@ -11,6 +11,7 @@ controller for displays and audio that supports:
     * auto-connect via sidecar if only display available
   * resolution overrides using virtual displays
 
+  * keep a broken built-in screen off
   * arrange * extend * mirror * optimize display
       * drag to position in popup or menu
          * relative positioning via menus

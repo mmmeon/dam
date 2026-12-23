@@ -234,6 +234,11 @@ enum Spoken {
 
     // MARK: - Debug
 
+    static func builtInScreen(off: Bool) -> String {
+        off ? String(localized: "Built-in screen off", comment: "The built-in screen is kept off from now on")
+            : String(localized: "Built-in screen on", comment: "The built-in screen is no longer kept off")
+    }
+
     static let checkingScreenMirroring = String(localized: "Checking Screen Mirroring", comment: "Debug menu")
 
     static func screenMirroringCheck(ok: Bool, saved: Bool) -> String {
