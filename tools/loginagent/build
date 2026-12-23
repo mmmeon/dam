@@ -10,7 +10,7 @@
 #
 #  output defaults to $TMPDIR/dam-loginagent/DAMLoginAgent. DAM's build runs it into
 #  DAM.app/Contents/MacOS with Xcode's signing identity ("-" signs ad hoc). Nothing is built
-#  when the output is newer than every source.
+#  when the output is newer than every source and has each of $ARCHS (by default this Mac's).
 #
 
 set -eu
@@ -39,8 +39,11 @@ enet_flags=(-w -O2 -DHAS_FCNTL -DHAS_GETADDRINFO -DHAS_GETNAMEINFO -DHAS_INET_NT
             -DHAS_MSGHDR_FLAGS -DHAS_POLL -DHAS_SOCKLEN_T -I$repo/DAM/Vendor/enet/include)
 inputs=($sources $enet $repo/DAMLoginAgent/Info.plist $repo/DAM/DAM-Bridging-Header.h $repo/DAM/CGVirtualDisplayPrivate.h $0)
 
+# DAM's own when Xcode runs this, so that the app's every architecture has it.
+archs=(${=ARCHS:-$(uname -m)})
 if [[ -x $out ]]; then
     stale=0
+    lipo $out -verify_arch $archs || stale=1
     for input in $inputs; do [[ $input -nt $out ]] && { stale=1; break }; done
     (( stale )) || { print $out; exit 0 }
 fi
@@ -48,14 +51,17 @@ fi
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 objects=$(mktemp -d ${TMPDIR:-/tmp}/dam-loginagent-enet.XXXXXX)
 trap "rm -rf $objects" EXIT
-for file in $enet; do
-    xcrun clang -c $enet_flags -mmacosx-version-min=13.3 -o $objects/${file:t:r}.o $file
+for arch in $archs; do
+    mkdir $objects/$arch
+    for file in $enet; do
+        xcrun clang -c $enet_flags -target $arch-apple-macos13.3 -o $objects/$arch/${file:t:r}.o $file
+    done
+    xcrun swiftc -O -DLOGIN_AGENT -module-name DAMLoginAgent -target $arch-apple-macos13.3 \
+        -Xcc -I$repo/DAM/Vendor/enet/include -import-objc-header $repo/DAM/DAM-Bridging-Header.h \
+        -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker $repo/DAMLoginAgent/Info.plist \
+        -o $objects/agent-$arch $sources $objects/$arch/*.o
 done
-
-xcrun swiftc -O -DLOGIN_AGENT -module-name DAMLoginAgent -target $(uname -m)-apple-macos13.3 \
-    -Xcc -I$repo/DAM/Vendor/enet/include -import-objc-header $repo/DAM/DAM-Bridging-Header.h \
-    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker $repo/DAMLoginAgent/Info.plist \
-    -o $out $sources $objects/*.o
+lipo -create $objects/agent-* -output $out
 
 [[ -n $identity ]] || identity=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ { print $2; exit }')
 if [[ -n $identity ]]; then
