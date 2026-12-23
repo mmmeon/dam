@@ -4,6 +4,7 @@ controller for displays and audio that supports:
 
               * spoken prompts and announcement
          * switch audio output
+         * prefer outputs in your own order as they connect or drop
 
   * airplay receivers
   * sidecar ipad as primary display

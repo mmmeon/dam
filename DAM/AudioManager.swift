@@ -25,10 +25,15 @@ final class AudioManager: ObservableObject {
     /// Devices that appeared recently, with when they appeared. macOS may switch the
     /// default output to one shortly after it shows up.
     private var recentlyAdded: [AudioDeviceID: Date] = [:]
+    /// Applies the user's order of outputs as one connects or drops.
+    private var priority = AudioPriorityTracker(present: [], current: nil)
+    /// Whether the order waits, as while a remote session has the sound its way.
+    var isPriorityHeld: () -> Bool = { false }
 
     init() {
         knownDeviceIDs = Set(fetchOutputDevices().map(\.id))
         lastDefaultID = fetchDefaultOutputDeviceID()
+        priority = AudioPriorityTracker(present: Set(knownDeviceIDs.compactMap(Self.uid)), current: Self.uid(of: lastDefaultID))
         let system = AudioObjectID(kAudioObjectSystemObject)
         for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice] {
             var addr = AudioObjectPropertyAddress(
@@ -42,8 +47,9 @@ final class AudioManager: ObservableObject {
         }
     }
 
-    /// Tracks newly added devices and, when the user has turned off following a new
-    /// display's audio, undoes macOS's switch to it.
+    /// Tracks newly added devices, applies the user's order of outputs, and, for an output it
+    /// doesn't decide on, undoes macOS's switch to a new display's audio when the user has
+    /// turned off following it.
     private func hardwareChanged() {
         let now = Date()
         let ids = Set(fetchOutputDevices().map(\.id))
@@ -52,7 +58,12 @@ final class AudioManager: ObservableObject {
         recentlyAdded = recentlyAdded.filter { now.timeIntervalSince($0.value) < 5 }
 
         let current = fetchDefaultOutputDeviceID()
-        if Self.undoesSwitch(to: current, from: lastDefaultID, devices: ids, recentlyAdded: recentlyAdded,
+        let wanted = priority.changed(present: Set(ids.compactMap(Self.uid)), current: Self.uid(of: current),
+                                      order: isPriorityHeld() ? [] : AudioPriorityList.entries.map(\.uid), now: now)
+        if let wanted, let id = Self.deviceID(forUID: wanted) {
+            recentlyAdded[current] = nil
+            if id == current { lastDefaultID = current } else { setDefaultDeviceID(id) }
+        } else if Self.undoesSwitch(to: current, from: lastDefaultID, devices: ids, recentlyAdded: recentlyAdded,
                              follows: VisibilityPreferences.followNewDisplayAudio,
                              isDisplay: isDisplayDevice) {
             recentlyAdded[current] = nil
@@ -191,10 +202,12 @@ final class AudioManager: ObservableObject {
             NSLog("\(AppIdentity.name): setting the sound output to device \(id) failed: \(status)")
             let current = fetchDefaultOutputDeviceID()
             if defaultDeviceID != current { defaultDeviceID = current }
+            priority.chose(Self.uid(of: current))
             return false
         }
         defaultDeviceID = id
         lastDefaultID = id
+        priority.chose(Self.uid(of: id))
         return true
     }
 

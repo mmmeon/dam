@@ -441,11 +441,70 @@ final class SettingsWindowController: NSWindowController {
         for name in names { name.widthAnchor.constraint(equalToConstant: nameWidth).isActive = true }
         return formTab([
             ("Audio Output:",       audio.isEmpty    ? [placeholderLabel("No output devices found")] : audio),
+            ("Audio Priority:",     audioPriorityControls()),
             ("AirPlay Displays:",   airPlay.isEmpty  ? [placeholderLabel("None discovered yet")] : airPlay),
             ("Sidecar:",            sidecar.isEmpty  ? [placeholderLabel("No Sidecar devices found")] : sidecar),
             ("Connected Displays:", displays.isEmpty ? [placeholderLabel("No external displays")] : displays),
             ("Connect Automatically:", autoConnectControls()),
         ])
+    }
+
+    // MARK: Audio Priority
+
+    /// The outputs in order of preference (AudioPriority.swift): a row each, to move it or take
+    /// it off; then a menu of the outputs connected now that could be added.
+    private func audioPriorityControls() -> [NSView] {
+        let entries = AudioPriorityList.entries
+        let connected = audioManager.allOutputDevices.compactMap { device in
+            AudioManager.uid(of: device.id).map { AudioPriorityEntry(uid: $0, name: device.name) }
+        }
+        let rows: [[NSView]] = entries.enumerated().map { i, entry in
+            let up = small(ClosureButton(title: "↑") { [weak self] _ in self?.moveAudioPriority(entry, by: -1) })
+            up.isEnabled = i > 0
+            up.setAccessibilityLabel("Move \(entry.label) up")
+            let down = small(ClosureButton(title: "↓") { [weak self] _ in self?.moveAudioPriority(entry, by: 1) })
+            down.isEnabled = i < entries.count - 1
+            down.setAccessibilityLabel("Move \(entry.label) down")
+            let remove = small(ClosureButton(title: "Remove") { [weak self] _ in
+                AudioPriorityList.entries.removeAll { $0.uid == entry.uid }
+                self?.devicesDidChange()
+            })
+            remove.setAccessibilityLabel("Remove \(entry.label)")
+            let isConnected = connected.contains { $0.uid == entry.uid }
+            return [up, down, rowLabel(entry.label), placeholderLabel(isConnected ? "" : "not connected"), remove]
+        }
+        var controls: [NSView] = [rows.isEmpty ? placeholderLabel("No outputs yet") : rowGrid(rows)]
+        let addable = connected.filter { output in !entries.contains { $0.uid == output.uid } }
+        if !addable.isEmpty {
+            let add = ClosurePopup(onSelect: { [weak self] value in
+                guard let output = addable.first(where: { $0.uid == value }) else { return }
+                AudioPriorityList.entries.append(output)
+                self?.devicesDidChange()
+            })
+            add.pullsDown = true
+            add.controlSize = .small
+            add.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            add.addItem(withTitle: "Add Output")
+            for output in addable {
+                let item = NSMenuItem(title: output.label, action: nil, keyEquivalent: "")
+                item.representedObject = output.uid
+                add.menu?.addItem(item)
+            }
+            add.toolTip = "Adds an output connected now to the end of the list."
+            controls.append(add)
+        }
+        controls.append(smallNote("As an output connects or drops, the sound goes to the first on this list that is " +
+                                  "connected. What you pick, or a setup does, stays until then. Outputs not listed are " +
+                                  "left to macOS. The list waits during a remote session."))
+        return controls
+    }
+
+    private func moveAudioPriority(_ entry: AudioPriorityEntry, by offset: Int) {
+        var entries = AudioPriorityList.entries
+        guard let i = entries.firstIndex(of: entry), entries.indices.contains(i + offset) else { return }
+        entries.swapAt(i, i + offset)
+        AudioPriorityList.entries = entries
+        devicesDidChange()
     }
 
     // MARK: Connect Automatically
@@ -803,7 +862,8 @@ final class SettingsWindowController: NSWindowController {
 
     /// The devices the Devices tab lists. Their checkboxes and nicknames change only there.
     private func devicesState() -> DevicesState {
-        DevicesState(audio: audioManager.allOutputDevices.map(\.name),
+        DevicesState(audio: audioManager.allOutputDevices.map { "\($0.id) \($0.name)" },
+                     audioPriority: AudioPriorityList.entries,
                      airPlay: videoManager.allAirPlayDevices.map(\.name),
                      sidecar: sidecarManager.devices.map(\.name),
                      displays: videoManager.allConnectedDisplays.filter { !$0.isSidecar }.map(\.name),
@@ -2969,6 +3029,7 @@ private struct GeneralState: Equatable {
 /// The devices the Devices tab lists, to tell when it must be rebuilt.
 private struct DevicesState: Equatable {
     var audio: [String] = []
+    var audioPriority: [AudioPriorityEntry] = []
     var airPlay: [String] = []
     var sidecar: [String] = []
     var displays: [String] = []

@@ -32,6 +32,7 @@
 		AA800B002F8D607C0090E796 /* MirrorPickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA800A002F8D607C0090E796 /* MirrorPickerTests.swift */; };
 		AA900B002F8D607C0090E796 /* MainDisplayPickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA900A002F8D607C0090E796 /* MainDisplayPickerTests.swift */; };
 		5E700B042F8D60780090E796 /* SavedSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A042F8D60780090E796 /* SavedSetupTests.swift */; };
+		5E700F032F8D60780090E796 /* AudioPriorityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700E032F8D60780090E796 /* AudioPriorityTests.swift */; };
 		5E700F012F8D60780090E796 /* MenuMapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700E012F8D60780090E796 /* MenuMapTests.swift */; };
 		5E700D012F8D60780090E796 /* ControlActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700C012F8D60780090E796 /* ControlActionsTests.swift */; };
 		AA900B012F8D607C0090E796 /* ResolutionChoicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA900A012F8D607C0090E796 /* ResolutionChoicesTests.swift */; };
@@ -96,6 +97,7 @@
 		5E700B032F8D60780090E796 /* VideoManager+Setups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A032F8D60780090E796 /* VideoManager+Setups.swift */; };
 		5E700B022F8D60780090E796 /* SetupPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A022F8D60780090E796 /* SetupPicker.swift */; };
 		5E700B012F8D60780090E796 /* SetupController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A012F8D60780090E796 /* SetupController.swift */; };
+		5E700F022F8D60780090E796 /* AudioPriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700E022F8D60780090E796 /* AudioPriority.swift */; };
 		5E700F002F8D60780090E796 /* MenuMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700E002F8D60780090E796 /* MenuMap.swift */; };
 		5E700D002F8D60780090E796 /* ControlActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700C002F8D60780090E796 /* ControlActions.swift */; };
 		5E700B002F8D60780090E796 /* SavedSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E700A002F8D60780090E796 /* SavedSetup.swift */; };
@@ -188,6 +190,7 @@
 		AA800A002F8D607C0090E796 /* MirrorPickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MirrorPickerTests.swift; sourceTree = "<group>"; };
 		AA900A002F8D607C0090E796 /* MainDisplayPickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainDisplayPickerTests.swift; sourceTree = "<group>"; };
 		5E700A042F8D60780090E796 /* SavedSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedSetupTests.swift; sourceTree = "<group>"; };
+		5E700E032F8D60780090E796 /* AudioPriorityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPriorityTests.swift; sourceTree = "<group>"; };
 		5E700E012F8D60780090E796 /* MenuMapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuMapTests.swift; sourceTree = "<group>"; };
 		5E700C012F8D60780090E796 /* ControlActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlActionsTests.swift; sourceTree = "<group>"; };
 		AA900A012F8D607C0090E796 /* ResolutionChoicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResolutionChoicesTests.swift; sourceTree = "<group>"; };
@@ -252,6 +255,7 @@
 		5E700A032F8D60780090E796 /* VideoManager+Setups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoManager+Setups.swift"; sourceTree = "<group>"; };
 		5E700A022F8D60780090E796 /* SetupPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupPicker.swift; sourceTree = "<group>"; };
 		5E700A012F8D60780090E796 /* SetupController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupController.swift; sourceTree = "<group>"; };
+		5E700E022F8D60780090E796 /* AudioPriority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPriority.swift; sourceTree = "<group>"; };
 		5E700E002F8D60780090E796 /* MenuMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuMap.swift; sourceTree = "<group>"; };
 		5E700C002F8D60780090E796 /* ControlActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlActions.swift; sourceTree = "<group>"; };
 		5E700A002F8D60780090E796 /* SavedSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedSetup.swift; sourceTree = "<group>"; };
@@ -387,6 +391,7 @@
 				5E700A032F8D60780090E796 /* VideoManager+Setups.swift */,
 				5E700A022F8D60780090E796 /* SetupPicker.swift */,
 				5E700A012F8D60780090E796 /* SetupController.swift */,
+				5E700E022F8D60780090E796 /* AudioPriority.swift */,
 				5E700E002F8D60780090E796 /* MenuMap.swift */,
 				5E700C002F8D60780090E796 /* ControlActions.swift */,
 				5E700A002F8D60780090E796 /* SavedSetup.swift */,
@@ -474,6 +479,7 @@
 				AA800A002F8D607C0090E796 /* MirrorPickerTests.swift */,
 				AA900A002F8D607C0090E796 /* MainDisplayPickerTests.swift */,
 				5E700A042F8D60780090E796 /* SavedSetupTests.swift */,
+				5E700E032F8D60780090E796 /* AudioPriorityTests.swift */,
 				5E700E012F8D60780090E796 /* MenuMapTests.swift */,
 				5E700C012F8D60780090E796 /* ControlActionsTests.swift */,
 				AA900A012F8D607C0090E796 /* ResolutionChoicesTests.swift */,
@@ -676,6 +682,7 @@
 				5E700B032F8D60780090E796 /* VideoManager+Setups.swift in Sources */,
 				5E700B022F8D60780090E796 /* SetupPicker.swift in Sources */,
 				5E700B012F8D60780090E796 /* SetupController.swift in Sources */,
+				5E700F022F8D60780090E796 /* AudioPriority.swift in Sources */,
 				5E700F002F8D60780090E796 /* MenuMap.swift in Sources */,
 				5E700D002F8D60780090E796 /* ControlActions.swift in Sources */,
 				5E700B002F8D60780090E796 /* SavedSetup.swift in Sources */,
@@ -759,6 +766,7 @@
 				AA800B002F8D607C0090E796 /* MirrorPickerTests.swift in Sources */,
 				AA900B002F8D607C0090E796 /* MainDisplayPickerTests.swift in Sources */,
 				5E700B042F8D60780090E796 /* SavedSetupTests.swift in Sources */,
+				5E700F032F8D60780090E796 /* AudioPriorityTests.swift in Sources */,
 				5E700F012F8D60780090E796 /* MenuMapTests.swift in Sources */,
 				5E700D012F8D60780090E796 /* ControlActionsTests.swift in Sources */,
 				AA900B012F8D607C0090E796 /* ResolutionChoicesTests.swift in Sources */,

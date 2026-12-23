@@ -187,6 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.applyRotation(rotation, for: display)
         }
         SetupController.shared.isHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
+        audioManager.isPriorityHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
         SetupController.shared.onApplied = { [weak self] in self?.rebuild() }
         SetupController.shared.configure(video: videoManager, audio: audioManager)
         NotificationCenter.default.addObserver(forName: SavedSetups.didChange, object: nil, queue: .main) { [weak self] _ in
