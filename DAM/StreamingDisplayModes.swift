@@ -102,12 +102,31 @@ enum StreamingDisplayModes {
 }
 
 /// What a streaming display made for one app or client is called and known by, in place of
-/// "DAM Streaming n" and its slot's serial number.
+/// "Virtual Display n" and its slot's serial number.
 struct StreamingDisplayIdentity: Equatable {
     /// Its name, as System Settings and the app capturing it show it.
     let name: String
     /// What its serial number comes from.
     let seed: String
+    /// What it was called before names said the device first, whose settings it takes over.
+    var formerName: String?
+
+    init(name: String, seed: String, formerName: String? = nil) {
+        self.name = name
+        self.seed = seed
+        self.formerName = formerName
+    }
+
+    /// For what is streamed to `device` through `app`: "iPad (OpenDisplay)".
+    init(device: String, through app: String, seed: String, formerName: String? = nil) {
+        self.init(name: "\(device) (\(app))", seed: seed, formerName: formerName)
+    }
+
+    /// The device in a name made by `init(device:through:)`, else the name.
+    static func device(in name: String) -> String {
+        guard name.hasSuffix(")"), let open = name.range(of: " (", options: .backwards) else { return name }
+        return String(name[..<open.lowerBound])
+    }
 
     /// Its serial number: the same for the same seed, in DAM and in the login window agent,
     /// so macOS keeps its place and resolution from one session to the next.

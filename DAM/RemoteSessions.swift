@@ -257,11 +257,12 @@ struct SessionRequest: Equatable {
         return profile
     }
 
-    /// What the display made for it is called and known by: "Sunshine" or "Sunshine (laptop)".
+    /// What the display made for it is called and known by: "Sunshine" or "laptop (Sunshine)".
     var identity: VideoManager.StreamingIdentity {
         let appName = RemoteSessionApp.name(of: app)
-        let name = client.map { "\(appName) (\($0))" } ?? appName
-        return VideoManager.StreamingIdentity(name: name, seed: "\(app)/\(clientID ?? client ?? "")")
+        let seed = "\(app)/\(clientID ?? client ?? "")"
+        guard let client else { return VideoManager.StreamingIdentity(name: appName, seed: seed) }
+        return VideoManager.StreamingIdentity(device: client, through: appName, seed: seed, formerName: "\(appName) (\(client))")
     }
 }
 

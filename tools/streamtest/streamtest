@@ -51,7 +51,8 @@ app="New Display"
 # other is up).
 bundle=mmmeon.dam
 rotation_key=dam.rotation.streaming
-streaming_name="DAM Streaming"
+# As DAM names it for Moonlight on this Mac, unless Settings gives that another name.
+streaming_name="${STREAMING_NAME:-This Mac (Moonlight)}"
 cache=${TMPDIR:-/tmp}/dam-streamtest
 displays=$cache/displays
 tool=streamtest

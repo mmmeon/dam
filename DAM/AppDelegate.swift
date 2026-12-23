@@ -102,11 +102,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         moonlightHost.onChange = { [weak self] in self?.rebuild() }
         // A stream's display, made and resized at the stream's size: Moonlight's and a browser's alike.
-        let makeStreamDisplay: (Int, Int, Int, @escaping (CGDirectDisplayID?) -> Void) -> Void
-        makeStreamDisplay = { [weak self] width, height, fps, done in
+        let makeStreamDisplay: (StreamingDisplayIdentity, Int, Int, Int, @escaping (CGDirectDisplayID?) -> Void) -> Void
+        makeStreamDisplay = { [weak self] identity, width, height, fps, done in
             guard let self else { return done(nil) }
             self.videoManager.createStreamingDisplay(
-                mode: StreamingDisplayModes.forStream(width: width, height: height, fps: fps), completion: done)
+                mode: StreamingDisplayModes.forStream(width: width, height: height, fps: fps), identity: identity, completion: done)
         }
         let removeStreamDisplay: (CGDirectDisplayID) -> Void = { [weak self] id in self?.videoManager.removeStreamingDisplay(id: id) }
         let resizeStreamDisplay: (CGDirectDisplayID, Int, Int, Int, @escaping (Bool) -> Void) -> Void
@@ -185,6 +185,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         RotationPicker.shared.configure(videoManager: videoManager) { [weak self] rotation, display in
             self?.applyRotation(rotation, for: display)
+        }
+        SetupController.shared.isHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
+        BuiltInScreen.shared.isHeld = { [weak self] in
+            self?.sessionCoordinator?.sessions.isEmpty == false || SetupController.shared.isApplying
+        }
+        BuiltInScreen.shared.isStreamSeen = { [weak self] id in
+            self?.openDisplay.receivers.contains { $0.displayID == id && $0.isConnected } == true
+        }
+        BuiltInScreen.shared.onChange = { [weak self] in self?.rebuild() }
+        BuiltInScreen.shared.configure(video: videoManager)
+        audioManager.isPriorityHeld = { [weak self] in self?.sessionCoordinator?.sessions.isEmpty == false }
+        SetupController.shared.onApplied = { [weak self] in self?.rebuild() }
+        SetupController.shared.configure(video: videoManager, audio: audioManager)
+        NotificationCenter.default.addObserver(forName: SavedSetups.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.rebuild()
+            self?.settingsWindow?.setupsDidChange()
         }
         for action in HotkeyAction.allCases {
             hotkeys[action] = GlobalHotkey(preference: action.shortcut) { [weak self] in self?.perform(action) }
@@ -272,7 +288,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.sessionWatcher?.update() }
         }
         coordinator.onLearn = { [weak self] in self?.settingsWindow?.reloadSessions() }
-        let handler = ControlHandler(coordinator: coordinator, video: videoManager, sessionDisplays: displays)
+        let actions = ControlActions(video: videoManager, audio: audioManager, sidecar: sidecarManager, openDisplay: openDisplay)
+        actions.onChange = { [weak self] in self?.rebuild() }
+        let handler = ControlHandler(coordinator: coordinator, video: videoManager, sessionDisplays: displays, actions: actions)
         let server = ControlServer { request, reply in handler.handle(request, reply: reply) }
         do {
             try server.start()
@@ -572,6 +590,10 @@ extension AppDelegate: NSMenuDelegate {
         MainDisplayPicker.shared.playDebugPreview()
     }
 
+    @objc func debugPlaySetupPicker(_ sender: Any?) {
+        SetupPicker.shared.playDebugPreview()
+    }
+
     @objc func debugPlayResolutionPicker(_ sender: Any?) {
         ResolutionPicker.shared.playDebugPreview()
     }
@@ -754,6 +776,7 @@ extension AppDelegate: NSMenuDelegate {
         wc.onUseExternalSunshine = { [weak self] in self?.useExternalSunshine($0) }
         wc.onSessionProfilesChanged = { [weak self] in self?.sessionWatcher?.update() }
         wc.sessionWaitsToApply = { [weak self] app in self?.sessionWatcher?.waitsForSessionEnd(app) ?? false }
+        wc.onSaveSetup = { [weak self] in self?.saveSetup(nil) }
         wc.onToggleWebStream = { [weak self] in self?.toggleWebStream(nil) }
         settingsWindow = wc
         wc.show()
@@ -776,6 +799,7 @@ extension AppDelegate: NSMenuDelegate {
         case .mainDisplay:    MainDisplayPicker.shared.advance()
         case .resolution:     ResolutionPicker.shared.advance()
         case .rotation:       RotationPicker.shared.advance()
+        case .setups:         SetupPicker.shared.advance()
         }
     }
 
@@ -784,6 +808,41 @@ extension AppDelegate: NSMenuDelegate {
         let wc = arrangeWindow ?? ArrangeDisplaysWindowController(videoManager: videoManager)
         arrangeWindow = wc
         wc.show()
+    }
+
+    @objc func toggleBuiltInScreen(_ sender: Any?) {
+        BuiltInScreen.shared.keepOff(!BuiltInScreen.shared.isKeptOff)
+    }
+
+    /// Applies the saved setup whose ID the item holds.
+    @objc func applySetup(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID,
+              let setup = SavedSetups.all.first(where: { $0.id == id }) else { return }
+        SetupController.shared.apply(setup)
+    }
+
+    /// Asks for a name and saves the displays and audio output as they are.
+    @objc func saveSetup(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "Save the current setup?"
+        alert.informativeText = "Keeps where the displays are, their resolutions, mirroring and main display, and " +
+                                "the audio output. A name already in use replaces that setup."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        field.stringValue = SavedSetups.freeName(in: SavedSetups.all)
+        field.setAccessibilityLabel("Name")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        SetupController.shared.save(named: field.stringValue)
+    }
+
+    /// Opens Settings on the Setups tab.
+    @objc func manageSetups(_ sender: Any?) {
+        openSettings(nil)
+        settingsWindow?.showSetups()
     }
 
     /// Adds a streaming display, for a streaming or remote-desktop app to capture.

@@ -17,7 +17,7 @@ private let csLog = Logger(subsystem: AppIdentity.bundleID, category: "Control")
 
 /// One request to the running app.
 struct ControlRequest: Codable, Equatable {
-    /// "session.start", "session.end", "display.list" or "status".
+    /// One of `linkCommands` or `ControlActions.commands`.
     var command: String
     var app: String?
     var client: String?
@@ -35,13 +35,22 @@ struct ControlRequest: Codable, Equatable {
     var blackout: Bool?
     /// For "session.end": every start of the session, not just one.
     var all: Bool?
+    /// The setup, sound output, display or device a `ControlActions` command is for.
+    var name: String?
+    /// For "display.mirror": the displays that are to mirror it.
+    var others: [String]?
+    /// For "display.resolution", with `width` and `height`.
+    var hz: Double?
+    var hiDPI: Bool?
 }
 
 extension ControlRequest {
     /// Values a request can't have, and why.
     struct Invalid: Error, Equatable { var message: String }
 
-    static let commands: Set<String> = ["session.start", "session.end", "display.list", "status"]
+    /// The commands a `dam://` link can give. Any page can open one, so none that changes the
+    /// Mac's own displays or sound is among them.
+    static let linkCommands: Set<String> = ["session.start", "session.end", "display.list", "status"]
 
     /// The highest frame rate a session can ask for.
     static let maxFPS = 240
@@ -58,6 +67,15 @@ extension ControlRequest {
         if let fps, !(1...Self.maxFPS).contains(fps) { return "The frame rate must be from 1 to \(Self.maxFPS)." }
         if let display, SessionProfile.DisplayChoice(rawValue: display) == nil { return "The display is create, adopt or none." }
         if let placement, SessionProfile.Placement(rawValue: placement) == nil { return "The placement is extend, main or mirror." }
+        if let hz, !(1...Double(Self.maxFPS)).contains(hz) { return "The refresh rate must be from 1 to \(Self.maxFPS)." }
+        guard ControlActions.commands.contains(command) else { return nil }
+        let named = name.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if named == false || (named == nil && !["setup.list", "audio.list", "connect"].contains(command)) { return "No name given." }
+        if command == "display.mirror", (others ?? []).isEmpty { return "No display given to mirror it on." }
+        if command == "display.resolution" {
+            guard (width == nil) == (height == nil) else { return "A resolution is a width and a height." }
+            if width == nil, hz != nil || hiDPI != nil { return "No resolution given." }
+        }
         return nil
     }
 
@@ -124,12 +142,46 @@ struct ControlResponse: Codable, Equatable {
         var displayID: UInt32?
     }
 
+    struct Setup: Codable, Equatable {
+        var name: String
+        var current: Bool
+        var automatic: Bool
+    }
+
+    struct Output: Codable, Equatable {
+        var name: String
+        var uid: String
+        var current: Bool
+    }
+
+    struct Mode: Codable, Equatable {
+        var width: Int
+        var height: Int
+        var hz: Double
+        var hiDPI: Bool
+        var current: Bool
+
+        /// "60" or "59.94".
+        static func text(hz: Double) -> String { String(format: "%g", (hz * 100).rounded() / 100) }
+    }
+
+    /// Something `connect` can connect.
+    struct Device: Codable, Equatable {
+        var name: String
+        var kind: String
+        var connected: Bool
+    }
+
     var ok: Bool
     var message: String?
     var displayID: UInt32?
     var warnings: [String]?
     var displays: [Display]?
     var sessions: [Session]?
+    var setups: [Setup]?
+    var outputs: [Output]?
+    var modes: [Mode]?
+    var devices: [Device]?
 
     static func failure(_ message: String) -> ControlResponse { ControlResponse(ok: false, message: message) }
 }
@@ -293,7 +345,8 @@ final class ControlServer {
 enum ControlCLI {
     /// The words that start the command-line mode. Anything else, such as the `-psn_` or
     /// `-Key value` arguments a launch can carry, starts the app.
-    static let commands: Set<String> = ["session", "display", "status", "help", "--help", "-h"]
+    static let commands: Set<String> = ["session", "display", "setup", "audio", "connect", "disconnect", "status",
+                                        "help", "--help", "-h"]
 
     static func isCommand(_ arguments: [String]) -> Bool {
         arguments.count > 1 && commands.contains(arguments[1])
@@ -306,13 +359,28 @@ enum ControlCLI {
                         [--display create|adopt|none] [--placement extend|main|mirror]
                         [--audio OUTPUT] [--blackout yes|no]
       DAM session end --app APP [--all]
+      DAM setup list
+      DAM setup apply|save NAME
+      DAM audio list
+      DAM audio set OUTPUT
       DAM display list
+      DAM display main DISPLAY
+      DAM display resolution DISPLAY [WxH [--hz N] [--hidpi yes|no]]
+      DAM display mirror DISPLAY OTHER...
+      DAM display extend DISPLAY
+      DAM connect [NAME]
+      DAM disconnect NAME
       DAM status
 
     session start makes and places the app's display as its profile says, switches the
     sound output, and prints the display's ID once it is ready. Left out, the client's
     name, size and frame rate come from Sunshine's SUNSHINE_CLIENT_* variables, and its ID
     from APOLLO_CLIENT_UUID or SUNSHINE_CLIENT_CERT_UUID.
+
+    setup save replaces a setup already called NAME. A DISPLAY is the name or ID that display
+    list shows, or main. display resolution without a size lists the sizes. display mirror
+    shows DISPLAY on the OTHERs and on no more. connect without a name lists what is in reach.
+    Quote names with spaces. Each command waits until it is done.
 
     Apps: \(RemoteSessionApp.known.map(\.id).joined(separator: ", ")), or any other name.
     """
@@ -337,6 +405,7 @@ enum ControlCLI {
                 words.append(word)
             }
         }
+        if let request = try actionRequest([first] + words, options, all: flags.contains("all")) { return request }
         let known: Set<String> = ["app", "client", "client-id", "width", "height", "fps", "display", "placement", "audio",
                                   "blackout"]
         if let unknown = options.keys.first(where: { !known.contains($0) }) {
@@ -372,6 +441,49 @@ enum ControlCLI {
         }
     }
 
+    /// The request for one of `ControlActions`' commands, or nil when `words` are another's.
+    private static func actionRequest(_ words: [String], _ options: [String: String], all: Bool) throws -> ControlRequest? {
+        let isLone = ["connect", "disconnect"].contains(words[0])
+        let command = isLone ? words[0] : words.prefix(2).joined(separator: ".")
+        guard ControlActions.commands.contains(command) else { return nil }
+        var rest = words.dropFirst(isLone ? 1 : 2)
+        var request = ControlRequest(command: command)
+        if !command.hasSuffix(".list") { request.name = rest.popFirst() }
+        var known: Set<String> = []
+        switch command {
+        case "display.mirror":
+            request.others = Array(rest)
+            rest = []
+        case "display.resolution":
+            known = ["hz", "hidpi"]
+            if let size = rest.popFirst() {
+                let sides = size.lowercased().split(whereSeparator: { "x×".contains($0) }).map { Int($0) }
+                guard sides.count == 2, let width = sides[0], let height = sides[1] else {
+                    throw ParseError.usage("A resolution is like 1920x1080.")
+                }
+                request.width = width
+                request.height = height
+            }
+            if let hz = options["hz"] {
+                guard let value = Double(hz) else { throw ParseError.usage("The refresh rate must be a number.") }
+                request.hz = value
+            }
+            if let hiDPI = options["hidpi"] {
+                guard ["yes", "no"].contains(hiDPI) else { throw ParseError.usage("hidpi is yes or no.") }
+                request.hiDPI = hiDPI == "yes"
+            }
+        default:
+            break
+        }
+        if let unknown = options.keys.first(where: { !known.contains($0) }) ?? (all ? "all" : nil) {
+            throw ParseError.usage("Unknown option --\(unknown).")
+        }
+        // An unquoted name with a space in it, most likely.
+        if let extra = rest.first { throw ParseError.usage("What is \(extra)? Quote names with spaces.") }
+        if let problem = request.problem { throw ParseError.usage(problem) }
+        return request
+    }
+
     /// Runs the command in `arguments` (with the program's path first) and returns the exit
     /// status: 0 when done, 1 when the app said no, 2 for a bad command, 3 when DAM isn't running.
     static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -390,7 +502,8 @@ enum ControlCLI {
         } catch {
             return 2
         }
-        guard let response = send(request, to: socketPath) else {
+        // A setup changes one thing after another, and can wait for one being applied.
+        guard let response = send(request, to: socketPath, timeout: request.command == "setup.apply" ? 180 : 60) else {
             FileHandle.standardError.write(Data("\(AppIdentity.name) isn't running, or isn't listening for commands.\n".utf8))
             return 3
         }
@@ -441,6 +554,27 @@ enum ControlCLI {
                     + (s.count > 1 ? " ×\(s.count)" : "") + (s.displayID.map { "\tdisplay \($0)" } ?? "")
             }
         }
+        func row(_ columns: [String], _ flags: [String?]) -> String {
+            let flags = flags.compactMap { $0 }.joined(separator: ", ")
+            return (columns + (flags.isEmpty ? [] : ["(\(flags))"])).joined(separator: "\t")
+        }
+        if let setups = response.setups {
+            lines += setups.isEmpty ? ["No saved setups."] : setups.map {
+                row([$0.name], [$0.current ? "current" : nil, $0.automatic ? "applied on connect" : nil])
+            }
+        }
+        if let outputs = response.outputs { lines += outputs.map { row([$0.name, $0.uid], [$0.current ? "current" : nil]) } }
+        if let modes = response.modes {
+            lines += modes.map {
+                row(["\($0.width)x\($0.height)", "\(ControlResponse.Mode.text(hz: $0.hz)) Hz"],
+                    [$0.hiDPI ? "HiDPI" : nil, $0.current ? "current" : nil])
+            }
+        }
+        if let devices = response.devices {
+            lines += devices.isEmpty ? ["Nothing to connect is in reach."] : devices.map {
+                row([$0.name, $0.kind], [$0.connected ? "connected" : nil])
+            }
+        }
         // A script reads the display's ID off the last line.
         if request.command == "session.start", let id = response.displayID { lines.append("\(id)") }
         for warning in response.warnings ?? [] { lines.append("warning: \(warning)") }
@@ -453,8 +587,11 @@ final class ControlHandler {
     private let coordinator: RemoteSessionCoordinator
     private let video: VideoManager
     private let sessionDisplays: LiveSessionDisplays
+    private let actions: ControlActions
 
-    init(coordinator: RemoteSessionCoordinator, video: VideoManager, sessionDisplays: LiveSessionDisplays) {
+    init(coordinator: RemoteSessionCoordinator, video: VideoManager, sessionDisplays: LiveSessionDisplays,
+         actions: ControlActions) {
+        self.actions = actions
         self.coordinator = coordinator
         self.video = video
         self.sessionDisplays = sessionDisplays
@@ -465,7 +602,12 @@ final class ControlHandler {
     func handle(_ request: ControlRequest, from origin: SessionRequest.Origin = .command,
                 reply: @escaping (ControlResponse) -> Void) {
         if let problem = request.problem { return reply(.failure(problem)) }
+        if origin == .link, !ControlRequest.linkCommands.contains(request.command) {
+            return reply(.failure("A link can't do that."))
+        }
         switch request.command {
+        case let command where ControlActions.commands.contains(command):
+            actions.handle(request, reply: reply)
         case "session.start":
             guard let app = request.app?.lowercased(), !app.isEmpty else { return reply(.failure("No app given.")) }
             var audioUID: String?
@@ -526,7 +668,7 @@ final class ControlHandler {
         let command = ([host] + url.pathComponents.filter { $0 != "/" }).joined(separator: ".")
         var query = Dictionary((components.queryItems ?? []).compactMap { item in item.value.map { (item.name, $0) } },
                                uniquingKeysWith: { _, last in last })
-        guard ControlRequest.commands.contains(command) else { return nil }
+        guard ControlRequest.linkCommands.contains(command) else { return nil }
         // The client's ID either way it is spelled.
         if let id = query["clientID"] { query["client-id"] = id }
         do {

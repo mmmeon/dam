@@ -129,8 +129,9 @@ func startAll() {
         let host = MoonlightHost(directory: directory, advertises: false)
         host.pairs = false
         host.admits = CableLinks.admits
-        let identity = StreamingDisplayIdentity(name: "Moonlight", seed: "moonlight.loginwindow")
-        host.makeDisplay = { width, height, fps, done in
+        host.makeDisplay = { client, width, height, fps, done in
+            // Its own serial number: what macOS keeps for the login window's stays apart.
+            let identity = StreamingDisplayIdentity(name: client.name, seed: "moonlight.loginwindow")
             makeDisplay(StreamingDisplayModes.forStream(width: width, height: height, fps: fps), identity, done: done)
         }
         host.removeDisplay = { id in displays.remove(id) }

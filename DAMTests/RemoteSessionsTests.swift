@@ -133,8 +133,9 @@ final class RemoteSessionsTests: XCTestCase {
 
     func testRequestIdentityNamesTheAppAndClient() {
         let named = SessionRequest(app: "sunshine", client: "laptop").identity
-        XCTAssertEqual(named.name, "Sunshine (laptop)")
+        XCTAssertEqual(named.name, "laptop (Sunshine)")
         XCTAssertEqual(named.seed, "sunshine/laptop")
+        XCTAssertEqual(named.formerName, "Sunshine (laptop)")
         let byID = SessionRequest(app: "sunshine", client: "laptop", clientID: "ABC").identity
         XCTAssertEqual(byID.seed, "sunshine/ABC")
         XCTAssertEqual(SessionRequest(app: "rustdesk").identity.name, "RustDesk")
@@ -197,7 +198,7 @@ final class RemoteSessionsTests: XCTestCase {
         let result = start(c, SessionRequest(app: "sunshine", client: "laptop", width: 1280, height: 800, fps: 60))
         XCTAssertEqual(try result?.get(), SessionStart(displayID: 100))
         XCTAssertEqual(fake.made.first?.mode, StreamingDisplayModes.Mode(width: 1280, height: 800, refreshRate: 60))
-        XCTAssertEqual(fake.made.first?.identity.name, "Sunshine (laptop)")
+        XCTAssertEqual(fake.made.first?.identity.name, "laptop (Sunshine)")
         XCTAssertEqual(fake.placed.map(\.1), [.main])
         XCTAssertEqual(fake.outputUID, "blackhole")
 
@@ -919,7 +920,7 @@ final class RemoteSessionsTests: XCTestCase {
         detector.onEvent?(.opened(key: "1", client: "10.0.0.2"))
         detector.onEvent?(.opened(key: "2", client: "10.0.0.3"))
         XCTAssertEqual(fake.made.count, 1)
-        XCTAssertEqual(fake.made.first?.identity.name, "RustDesk (10.0.0.2)")
+        XCTAssertEqual(fake.made.first?.identity.name, "10.0.0.2 (RustDesk)")
         XCTAssertEqual(c.sessions["rustdesk"]?.followsApp, false)
         detector.onEvent?(.closed(key: "1"))
         XCTAssertTrue(fake.removed.isEmpty)

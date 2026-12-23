@@ -108,6 +108,19 @@ struct DisplayLayout: Equatable {
         return self.moving(id, to: CGPoint(x: origin.x.rounded(), y: origin.y.rounded()))
     }
 
+    /// The layout with each display in `origins` put there, as a saved setup has them. The
+    /// rest stay where they are, moved to the nearest free edge where they would overlap one
+    /// put, or touch none.
+    func placing(at origins: [CGDirectDisplayID: CGPoint]) -> DisplayLayout {
+        var put = placements.filter { origins[$0.id] != nil }
+        guard let first = put.first else { return self }
+        for i in put.indices { put[i].frame.origin = origins[put[i].id]! }
+        // Those put come first, as `separated` moves a display off the ones before it.
+        let placed = DisplayLayout(placements: put + placements.filter { origins[$0.id] == nil })
+            .separated().reattached(around: first.id)
+        return DisplayLayout(placements: placements.map { placed[$0.id] ?? $0 })
+    }
+
     /// The side of `other` that display `id` sits on, when the two share an edge.
     func side(of id: CGDirectDisplayID, relativeTo other: CGDirectDisplayID) -> PlacementSide? {
         guard let a = self[id]?.frame, let b = self[other]?.frame else { return nil }

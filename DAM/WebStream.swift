@@ -221,7 +221,8 @@ final class WebStreamServer {
     /// The streaming displays, which viewers pick from.
     var apps: () -> [MoonlightApp] = { [] }
     /// Makes and removes a display for streams when none is listed.
-    var makeDisplay: ((_ width: Int, _ height: Int, _ fps: Int, _ done: @escaping (CGDirectDisplayID?) -> Void) -> Void)?
+    var makeDisplay: ((_ identity: StreamingDisplayIdentity, _ width: Int, _ height: Int, _ fps: Int,
+                       _ done: @escaping (CGDirectDisplayID?) -> Void) -> Void)?
     var removeDisplay: ((CGDirectDisplayID) -> Void)?
     var resizeDisplay: ((_ id: CGDirectDisplayID, _ width: Int, _ height: Int, _ fps: Int,
                          _ done: @escaping (Bool) -> Void) -> Void)?
@@ -844,7 +845,7 @@ final class WebStreamServer {
             makingDisplay = true
             let (width, height, fps) = request.newDisplay
             wsLog.debug("making a \(width)×\(height)@\(fps) display to stream")
-            makeDisplay(width, height, fps) { [weak self] id in
+            makeDisplay(devices.all.first { $0.id == request.device }.streamingIdentity, width, height, fps) { [weak self] id in
                 guard let self else { return }
                 self.makingDisplay = false
                 let waiting = self.waitingForDisplay

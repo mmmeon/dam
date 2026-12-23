@@ -8,7 +8,7 @@ import Carbon.HIToolbox
 /// The app's shortcuts: what each is called in Settings, where it is stored and what it
 /// starts as. Settings lists them in this order.
 enum HotkeyAction: CaseIterable {
-    case switcher, airPlayConnect, mirrorToggle, audioCycle, mainDisplay, resolution, rotation
+    case switcher, airPlayConnect, mirrorToggle, audioCycle, mainDisplay, resolution, rotation, setups
 
     /// The shortcut set for this action, or its default when none is.
     var shortcut: HotkeyPreference {
@@ -31,10 +31,11 @@ enum HotkeyAction: CaseIterable {
         case .mainDisplay:    return "\(AppIdentity.bundleID).hotkeyMainDisplay"
         case .resolution:     return "\(AppIdentity.bundleID).hotkeyResolution"
         case .rotation:       return "\(AppIdentity.bundleID).hotkeyRotation"
+        case .setups:         return "\(AppIdentity.bundleID).hotkeySetups"
         }
     }
 
-    /// ⌃⌥⌘ and a letter: B, A, M, O, D, R and T.
+    /// ⌃⌥⌘ and a letter: B, A, M, O, D, R, T and S.
     var defaultShortcut: HotkeyPreference {
         let key: Int
         switch self {
@@ -45,6 +46,7 @@ enum HotkeyAction: CaseIterable {
         case .mainDisplay:    key = kVK_ANSI_D
         case .resolution:     key = kVK_ANSI_R
         case .rotation:       key = kVK_ANSI_T
+        case .setups:         key = kVK_ANSI_S
         }
         return HotkeyPreference(keyCode: UInt32(key), modifiers: UInt32(controlKey | optionKey | cmdKey))
     }
@@ -59,6 +61,7 @@ enum HotkeyAction: CaseIterable {
         case .mainDisplay:    return "Main Display"
         case .resolution:     return "Resolution"
         case .rotation:       return "Rotation"
+        case .setups:         return "Setups"
         }
     }
 
@@ -83,6 +86,8 @@ enum HotkeyAction: CaseIterable {
         case .rotation:
             return "Turns the display under the pointer, where macOS allows it, or a " +
                    "streaming display, whose streams keep their shape."
+        case .setups:
+            return "Picks a saved setup: the displays' places, resolutions and mirroring, and the audio output."
         }
     }
 }

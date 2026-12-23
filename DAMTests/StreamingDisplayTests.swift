@@ -120,8 +120,50 @@ final class StreamingDisplayTests: XCTestCase {
     func testFirstDisplayKeepsItsSerialAndName() {
         // macOS keys the place and resolution it saved for the display on these.
         XCTAssertEqual(VideoManager.streamingSerial(0), 0x0004)
-        XCTAssertEqual(VideoManager.streamingDisplayName(0), "\(AppIdentity.name) Streaming")
-        XCTAssertEqual(VideoManager.streamingDisplayName(1), "\(AppIdentity.name) Streaming 2")
+        XCTAssertEqual(VideoManager.streamingDisplayName(0), "Virtual Display")
+        XCTAssertEqual(VideoManager.streamingDisplayName(1), "Virtual Display 2")
+    }
+
+    func testNamesSayTheDeviceFirst() {
+        let pad = StreamingDisplayIdentity(device: "Robin's iPad (old)", through: "OpenDisplay", seed: "x")
+        XCTAssertEqual(pad.name, "Robin's iPad (old) (OpenDisplay)")
+        XCTAssertEqual(StreamingDisplayIdentity.device(in: pad.name), "Robin's iPad (old)")
+        XCTAssertEqual(StreamingDisplayIdentity.device(in: "Virtual Display 2"), "Virtual Display 2")
+        XCTAssertEqual(VideoManager.freeStreamingName("a", taken: ["b"]), "a")
+        XCTAssertEqual(VideoManager.freeStreamingName("a", taken: ["a", "a 2"]), "a 3")
+    }
+
+    func testABrowsersDisplayLeavesOutItsAddress() {
+        func name(_ device: String, _ kind: WebStreamDevice.Kind = .browser) -> String {
+            Optional(WebStreamDevice(name: device, kind: kind)).streamingIdentity.name
+        }
+        XCTAssertEqual(name("Safari on iPhone (10.0.0.5)"), "Safari on iPhone (Browser)")
+        XCTAssertEqual(name("Safari on iPhone (fe80::1)"), "Safari on iPhone (Browser)")
+        XCTAssertEqual(name("Kitchen (left)"), "Kitchen (left) (Browser)")
+        XCTAssertEqual(name("VLC", .link), "VLC (Link)")
+        XCTAssertEqual(name(WebStreamDevices.thisMacName, .link), "This Mac (Browser)")
+        XCTAssertEqual(WebStreamDevice?.none.streamingIdentity.name, "Browser")
+    }
+
+    func testANewNameTakesOverTheSettingsOnce() {
+        let former = "Test former \(UUID())", name = "Test name \(UUID())"
+        defer {
+            for name in [former, name] {
+                VisibilityPreferences.setNickname(nil, .display, for: name)
+                VisibilityPreferences.setVisible(true, display: name)
+                StreamingRotationPreferences.setRotation(.standard, for: name)
+            }
+        }
+        VisibilityPreferences.setNickname("Slate", .display, for: former)
+        VisibilityPreferences.setVisible(false, display: former)
+        StreamingRotationPreferences.setRotation(.quarter, for: former)
+        VisibilityPreferences.carryStreamingSettings(from: former, to: name)
+        XCTAssertEqual(VisibilityPreferences.nickname(.display, for: name), "Slate")
+        XCTAssertFalse(VisibilityPreferences.isVisible(display: name))
+        XCTAssertEqual(StreamingRotationPreferences.rotation(for: name), .quarter)
+        VisibilityPreferences.setNickname(nil, .display, for: name)
+        VisibilityPreferences.carryStreamingSettings(from: former, to: name)
+        XCTAssertNil(VisibilityPreferences.nickname(.display, for: name), "changed since: left alone")
     }
 
     func testSerialsDifferFromTheOtherVirtualDisplays() {

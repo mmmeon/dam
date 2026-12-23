@@ -324,6 +324,20 @@ final class WebStreamPairing {
     }
 }
 
+extension Optional where Wrapped == WebStreamDevice {
+    /// What a display made for the device is called: "Safari on iPhone (Browser)", without the
+    /// address a browser is named with, or "Browser" for one not known.
+    var streamingIdentity: StreamingDisplayIdentity {
+        guard let device = self else { return StreamingDisplayIdentity(name: "Browser", seed: "browser/") }
+        var name = StreamingDisplayIdentity.device(in: device.name)
+        let address = device.name.dropFirst(name.count + 2).dropLast()
+        if IPv4Address(String(address)) == nil, IPv6Address(String(address)) == nil { name = device.name }
+        // This Mac's browser watches through a link of its own.
+        let isBrowser = device.kind == .browser || device.name == WebStreamDevices.thisMacName
+        return StreamingDisplayIdentity(device: name, through: isBrowser ? "Browser" : "Link", seed: "browser/\(device.id)")
+    }
+}
+
 // MARK: - Certificates
 
 /// The certificates of the HTTPS port: a certificate authority and the server certificate it

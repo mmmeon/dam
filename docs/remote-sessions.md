@@ -103,9 +103,35 @@ DAM session start --app APP [--client NAME] [--client-id ID] [--width W --height
                   [--display create|adopt|none] [--placement extend|main|mirror]
                   [--audio OUTPUT] [--blackout yes|no]
 DAM session end --app APP [--all]
+DAM setup list
+DAM setup apply|save NAME
+DAM audio list
+DAM audio set OUTPUT
 DAM display list
+DAM display main DISPLAY
+DAM display resolution DISPLAY [WxH [--hz N] [--hidpi yes|no]]
+DAM display mirror DISPLAY OTHER...
+DAM display extend DISPLAY
+DAM connect [NAME]
+DAM disconnect NAME
 DAM status
 ```
+
+A display goes by the name or ID `display list` shows, or by `main`; names match in any case,
+and a streaming display's device will do: `iPad` for `iPad (OpenDisplay)`.
+Each command answers once it is done, and one that changes the displays waits for the one
+before it. While a setup picked elsewhere is being applied, those that change the displays are
+refused.
+
+- `setup apply` connects nothing: displays that are away are left out, each with a warning.
+- `setup save` replaces a setup already called that.
+- `display resolution` without a size lists the sizes. With one it takes HiDPI where there is
+  one, unless told `--hidpi no`, and the refresh rate nearest the current one, unless told `--hz`.
+- `display mirror` makes exactly the others given mirror the first display.
+- `connect` without a name lists the AirPlay displays, iPads and OpenDisplay receivers in
+  reach. Where one iPad is there both ways, `sidecar:NAME` or `opendisplay:NAME` tells them
+  apart. As in the menu, an OpenDisplay receiver connected this way joins the Connect
+  Automatically list, and leaves it when disconnected.
 
 The exit status is:
 
@@ -116,7 +142,8 @@ The exit status is:
 | 2 | Bad command |
 | 3 | DAM isn't running |
 
-The same requests work as URLs, for example
+The `session`, `display list` and `status` requests work as URLs too, and no others: those
+above change the Mac's own displays and sound, and any page can open a link. For example
 `dam://session/start?app=rustdesk&width=1280&height=800&placement=main`. A URL gets no answer.
 Any page or app can open one, so a URL ends and joins only sessions URLs started: it can't end
 a session that DAM saw, or that a script or Sunshine started, and it can't join one either,

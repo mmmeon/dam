@@ -354,6 +354,23 @@ enum VisibilityPreferences {
         if !isVisible(display: base) { setVisible(false, display: name) }
     }
 
+    private static let renamedStreamingKey = "\(AppIdentity.shortID).renamed.streaming"
+
+    /// Gives the streaming display `name` the nickname, rotation and hiding kept under what it
+    /// was called before, `former`. Once per name, so what is changed for it afterwards stays.
+    static func carryStreamingSettings(from former: String, to name: String) {
+        var renamed = names(renamedStreamingKey)
+        guard former != name, !renamed.contains(name) else { return }
+        renamed.insert(name)
+        setNames(renamed, renamedStreamingKey)
+        if nickname(.display, for: name) == nil { setNickname(nickname(.display, for: former), .display, for: name) }
+        if !isVisible(display: former) { setVisible(false, display: name) }
+        let rotation = StreamingRotationPreferences.rotation(for: former)
+        if rotation != .standard, StreamingRotationPreferences.rotation(for: name) == .standard {
+            StreamingRotationPreferences.setRotation(rotation, for: name)
+        }
+    }
+
     private static let monitorNamesKey = "\(AppIdentity.shortID).names.displays"
 
     /// The name each monitor went by when last seen, by `monitorKey`: one of a model DAM

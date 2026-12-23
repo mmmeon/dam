@@ -14,12 +14,14 @@ final class HotkeyPreferenceTests: XCTestCase {
         .mainDisplay:    "\(AppIdentity.bundleID).hotkeyMainDisplay",
         .resolution:     "\(AppIdentity.bundleID).hotkeyResolution",
         .rotation:       "\(AppIdentity.bundleID).hotkeyRotation",
+        .setups:         "\(AppIdentity.bundleID).hotkeySetups",
     ]
 
     /// The default shortcuts, ⌃⌥⌘ and a letter each.
     private let defaultKeys: [HotkeyAction: Int] = [
         .switcher: kVK_ANSI_B, .airPlayConnect: kVK_ANSI_A, .mirrorToggle: kVK_ANSI_M,
         .audioCycle: kVK_ANSI_O, .mainDisplay: kVK_ANSI_D, .resolution: kVK_ANSI_R, .rotation: kVK_ANSI_T,
+        .setups: kVK_ANSI_S,
     ]
 
     // The host app also writes preferences (seen audio devices, for one), so start each

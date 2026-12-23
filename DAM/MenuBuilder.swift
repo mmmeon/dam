@@ -25,6 +25,26 @@ func buildStatusMenu(audio: AudioManager,
     let menu = NSMenu()
     let context = MenuContext(video: video, moonlight: moonlight, webStream: webStream, canMirror: canMirror(video: video))
 
+    // — The displays as they are, and their setups —
+    let setups = setupsItem()
+    if video.currentLayout().displayCount >= 2 {
+        let help = "Drag displays to arrange them. Hold a display over others, then " +
+                   "release, to mirror it on them. Drag a card off the back of a mirrored stack to " +
+                   "extend that display. Drag the square to a different " +
+                   "display to make it the main display."
+        let map = NSMenuItem()
+        map.view = MenuMapView(videoManager: video) { [weak setups] in setups.map(markSetupInEffect) }
+        map.view?.toolTip = help
+        menu.addItem(map)
+        let arrange = NSMenuItem(title: "Arrange Displays…",
+                                 action: #selector(AppDelegate.openArrangeDisplays(_:)),
+                                 keyEquivalent: "")
+        arrange.toolTip = help
+        menu.addItem(arrange)
+    }
+    menu.addItem(setups)
+    menu.addItem(.separator())
+
     // — Audio section —
     menu.addItem(sectionHeader("Audio Output"))
     if audio.devices.isEmpty {
@@ -175,16 +195,6 @@ func buildStatusMenu(audio: AudioManager,
     }
 
     menu.addItem(.separator())
-    if video.currentLayout().displayCount >= 2 {
-        let arrange = NSMenuItem(title: "Arrange Displays…",
-                                 action: #selector(AppDelegate.openArrangeDisplays(_:)),
-                                 keyEquivalent: "")
-        arrange.toolTip = "Drag displays to arrange them. Hold a display over others, then " +
-                          "release, to mirror it on them. Drag a card off the back of a mirrored stack to " +
-                          "extend that display. Drag the square to a different " +
-                          "display to make it the main display."
-        menu.addItem(arrange)
-    }
     menu.addItem(withTitle: "About \(AppIdentity.name)",
                  action: #selector(AppDelegate.openAbout(_:)),
                  keyEquivalent: "")
@@ -205,6 +215,40 @@ func buildStatusMenu(audio: AudioManager,
     return menu
 }
 
+/// "Setups": the saved ones, the one in effect checked, then saving and managing them.
+private func setupsItem() -> NSMenuItem {
+    let submenu = NSMenu()
+    let setups = SavedSetups.all
+    let inEffect = SetupController.shared.inEffect(among: setups)
+    for setup in setups {
+        let item = NSMenuItem(title: setup.name, action: #selector(AppDelegate.applySetup(_:)), keyEquivalent: "")
+        item.representedObject = setup.id
+        item.state = setup.id == inEffect?.id ? .on : .off
+        item.toolTip = setup.displays.map(\.name).joined(separator: ", ")
+            + (setup.isAutomatic ? ". Applied when these displays connect." : "")
+        submenu.addItem(item)
+    }
+    if !setups.isEmpty { submenu.addItem(.separator()) }
+    let save = NSMenuItem(title: "Save Current Setup…", action: #selector(AppDelegate.saveSetup(_:)), keyEquivalent: "")
+    save.toolTip = "Saves where the displays are, their resolutions, mirroring and main display, and the audio output."
+    submenu.addItem(save)
+    if !setups.isEmpty {
+        submenu.addItem(withTitle: "Manage Setups…", action: #selector(AppDelegate.manageSetups(_:)), keyEquivalent: "")
+    }
+    let item = NSMenuItem(title: "Setups", action: nil, keyEquivalent: "")
+    item.submenu = submenu
+    return item
+}
+
+/// Checks the setup in effect in the "Setups" item, for a change made while the menu is open.
+private func markSetupInEffect(_ item: NSMenuItem) {
+    let inEffect = SetupController.shared.inEffect()?.id
+    for setup in item.submenu?.items ?? [] {
+        guard let id = setup.representedObject as? UUID else { continue }
+        setup.state = id == inEffect ? .on : .off
+    }
+}
+
 /// A display's submenu: its name with its native aspect ratio, `info` on how it is
 /// connected, its actions (`actions` first, then mirroring, the main display, position),
 /// the streams of it, then its resolutions and rates.
@@ -216,7 +260,12 @@ private func displaySubmenu(for display: DisplayInfo, context: MenuContext, info
     submenu.addItem(header)
     info.forEach(submenu.addItem)
     var controls = actions
-    if display.cgDisplayID != 0 { controls += displayControls(for: display, video: video, canMirror: context.canMirror) }
+    let isKeptOff = display.isBuiltIn && BuiltInScreen.shared.isKeptOff
+    if display.isBuiltIn { controls.append(builtInScreenItem()) }
+    // Kept off, it mirrors another display and stays so.
+    if display.cgDisplayID != 0, !isKeptOff {
+        controls += displayControls(for: display, video: video, canMirror: context.canMirror)
+    }
     if !controls.isEmpty {
         if !info.isEmpty { submenu.addItem(.separator()) }
         controls.forEach(submenu.addItem)
@@ -234,6 +283,19 @@ private func displaySubmenu(for display: DisplayInfo, context: MenuContext, info
     }
     if let ratio = video.nativeAspectRatio(of: display) { setTrailing(ratio, on: header, in: submenu) }
     return submenu
+}
+
+/// "Keep This Screen Off", for a built-in screen that is broken; needs another display to
+/// be turned on, but none to be turned off.
+private func builtInScreenItem() -> NSMenuItem {
+    let isOn = BuiltInScreen.shared.isKeptOff
+    let item = NSMenuItem(title: "Keep This Screen Off",
+                          action: isOn || BuiltInScreen.shared.canBeOff ? #selector(AppDelegate.toggleBuiltInScreen(_:)) : nil,
+                          keyEquivalent: "")
+    item.state = isOn ? .on : .off
+    item.toolTip = "For a broken screen: it goes black and mirrors another display, so no window or pointer is lost on it. "
+        + "It is lit again while no other display is connected."
+    return item
 }
 
 /// "Connected over USB", with the link's symbol.
@@ -355,6 +417,9 @@ private func debugMenuItem() -> NSMenuItem {
                     keyEquivalent: "")
     submenu.addItem(withTitle: "Play Resolution Picker",
                     action: #selector(AppDelegate.debugPlayResolutionPicker(_:)),
+                    keyEquivalent: "")
+    submenu.addItem(withTitle: "Play Setups Picker",
+                    action: #selector(AppDelegate.debugPlaySetupPicker(_:)),
                     keyEquivalent: "")
     submenu.addItem(withTitle: "Diagnose Screen Mirroring",
                     action: #selector(AppDelegate.debugDiagnoseScreenMirroring(_:)),

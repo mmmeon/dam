@@ -176,6 +176,8 @@ final class ControlStripPresenter: NSObject {
     /// while DAM is the active app.
     static let modalCloseID           = NSTouchBarItem.Identifier("\(AppIdentity.bundleID).modal.close")
     private static let audioSegID     = NSTouchBarItem.Identifier("\(AppIdentity.bundleID).audio.outputs")
+    private static let modalSetupsID  = NSTouchBarItem.Identifier("\(AppIdentity.bundleID).modal.setups")
+    private static let setupsSegID    = NSTouchBarItem.Identifier("\(AppIdentity.bundleID).setups.list")
 
     // Prefixes for per-display dynamic identifiers.
     private static let displayPopoverPrefix = "\(AppIdentity.bundleID).modal.display."
@@ -208,6 +210,10 @@ final class ControlStripPresenter: NSObject {
     private var resolutionBar: NSTouchBar?
     /// The audio outputs page, while it is presented.
     private var audioBar: NSTouchBar?
+
+    /// The saved setups page, while it is presented, and the setups its segments stand for.
+    private var setupsBar: NSTouchBar?
+    private var setupsShown: [SavedSetup] = []
 
     /// Called once the switcher opened with `openModal` has closed, however it closed: its
     /// close box, or a pick that took its last bar away. Never where the system doesn't say
@@ -297,6 +303,7 @@ final class ControlStripPresenter: NSObject {
                 guard let self else { return }
                 if let bar = self.modalBar { self.updateModalBar(bar) }
                 if let bar = self.audioBar { bar.defaultItemIdentifiers = self.audioItemIdentifiers() }
+                if let bar = self.setupsBar { bar.defaultItemIdentifiers = self.setupsItemIdentifiers() }
                 self.refreshResolutionBar()
                 ArrangeTouchBar.shared.activeAppChanged()
             }
@@ -310,6 +317,9 @@ final class ControlStripPresenter: NSObject {
         if let bar = audioBar, let item = bar.item(forIdentifier: Self.audioSegID) as? NSCustomTouchBarItem {
             audioSegMap.removeValue(forKey: ObjectIdentifier(item.view))
             item.view = audioSegmented()
+        }
+        if let bar = setupsBar, let item = bar.item(forIdentifier: Self.setupsSegID) as? NSCustomTouchBarItem {
+            item.view = setupsSegmented()
         }
         refreshResolutionBar()
     }
@@ -417,11 +427,12 @@ final class ControlStripPresenter: NSObject {
     }
 
     /// The modal bar's items for the current state: the arrange flow (with two or more
-    /// desktops), the audio outputs page and the AirPlay picker on the left, then a button
+    /// desktops), the saved setups page (with any), the audio outputs page and the AirPlay picker on the left, then a button
     /// per connected AirPlay and physical display that opens its resolutions.
     private func modalItemIdentifiers() -> [NSTouchBarItem.Identifier] {
         var ids: [NSTouchBarItem.Identifier] = NSApp.isActive ? [Self.modalCloseID] : []
         if (videoManager?.currentLayout().placements.count ?? 0) >= 2 { ids.append(Self.modalArrangeID) }
+        if !SavedSetups.all.isEmpty { ids.append(Self.modalSetupsID) }
         ids += [Self.modalAudioID, .fixedSpaceSmall, Self.modalVideoID]
         let connectedAirPlay = (videoManager?.airPlayDevices ?? [])
             .filter { $0.isConnected && $0.cgDisplayID != 0 }
@@ -741,6 +752,17 @@ final class ControlStripPresenter: NSObject {
         return ctrl
     }
 
+    private func setupsSegmented() -> NSView {
+        setupsShown = SavedSetups.all
+        guard !setupsShown.isEmpty else { return placeholder("No saved setups") }
+        let ctrl = NSSegmentedControl(labels: setupsShown.map { $0.name.truncated(to: 30) }, trackingMode: .selectOne,
+                                      target: self, action: #selector(setupsSegmentTapped(_:)))
+        ctrl.segmentStyle = .rounded
+        let inEffect = SetupController.shared.inEffect(among: setupsShown)
+        if let i = setupsShown.firstIndex(where: { $0.id == inEffect?.id }) { ctrl.setSelected(true, forSegment: i) }
+        return ctrl
+    }
+
     /// AirPlay displays and iPads offered for connection — connected ones appear as buttons
     /// on the right side of the bar instead.
     private var connectableTargets: [ConnectTarget] {
@@ -781,6 +803,7 @@ final class ControlStripPresenter: NSObject {
         videoManager?.refresh()
         closeResolutionBar()
         if let existing = audioBar { NSTouchBar.dismissSystemModal(existing); audioBar = nil }
+        if let existing = setupsBar { NSTouchBar.dismissSystemModal(existing); setupsBar = nil }
         if let existing = modalBar { NSTouchBar.dismissSystemModal(existing) }
         let bar = makeModalBar()
         modalBar = bar
@@ -845,11 +868,34 @@ final class ControlStripPresenter: NSObject {
         (NSApp.isActive ? [Self.modalCloseID] : []) + [Self.audioBackID, .flexibleSpace, Self.audioSegID]
     }
 
+    /// Presents the saved setups page over the modal bar.
+    @objc private func setupsPageTapped() {
+        closeResolutionBar()
+        if let existing = setupsBar { NSTouchBar.dismissSystemModal(existing) }
+        let bar = NSTouchBar()
+        bar.delegate = self
+        bar.defaultItemIdentifiers = setupsItemIdentifiers()
+        setupsBar = bar
+        NSTouchBar.presentSystemModal(bar, for: Self.stripID)
+    }
+
+    private func setupsItemIdentifiers() -> [NSTouchBarItem.Identifier] {
+        (NSApp.isActive ? [Self.modalCloseID] : []) + [Self.audioBackID, .flexibleSpace, Self.setupsSegID]
+    }
+
+    /// Applies the setup, then returns to the modal bar.
+    @objc private func setupsSegmentTapped(_ ctrl: NSSegmentedControl) {
+        guard setupsShown.indices.contains(ctrl.selectedSegment) else { return }
+        SetupController.shared.apply(setupsShown[ctrl.selectedSegment])
+        openModal()
+    }
+
     /// Closes the switcher, its pages and the arrange flow included, as its close box would.
     @objc private func modalCloseTapped() {
         closeResolutionBar()
         ArrangeTouchBar.shared.close()
-        for bar in [audioBar, modalBar].compactMap({ $0 }) { NSTouchBar.dismissSystemModal(bar) }
+        for bar in [setupsBar, audioBar, modalBar].compactMap({ $0 }) { NSTouchBar.dismissSystemModal(bar) }
+        setupsBar = nil
         audioBar = nil
         modalBar = nil
         closeWatch.stop()
@@ -1116,6 +1162,22 @@ extension ControlStripPresenter: NSTouchBarDelegate {
                 btn.imagePosition = .imageLeading
             }
             item.view = btn
+            return item
+
+        case Self.modalSetupsID:
+            let item = NSCustomTouchBarItem(identifier: id)
+            let btn = NSButton(title: "Setups", target: self, action: #selector(setupsPageTapped))
+            btn.bezelStyle = .rounded
+            if let img = NSImage(systemSymbolName: "square.stack", accessibilityDescription: nil) {
+                btn.image = img
+                btn.imagePosition = .imageLeading
+            }
+            item.view = btn
+            return item
+
+        case Self.setupsSegID:
+            let item = NSCustomTouchBarItem(identifier: id)
+            item.view = setupsSegmented()
             return item
 
         case Self.modalCloseID:
