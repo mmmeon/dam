@@ -998,9 +998,9 @@ final class WebStreamTests: XCTestCase {
     /// Out of reach, a connection is closed before it is served, so that it holds none of
     /// the places connections have; in reach, the same address is served.
     func testAnAddressOutOfReachIsTurnedAwayAtOnce() throws {
-        let address = try XCTUnwrap(LocalNetwork.interfaceSubnets().map(\.address)
-            .first { $0.count == 4 && $0[0] != 127 }.map { $0.map(String.init).joined(separator: ".") },
-            "no network address on this Mac")
+        let addresses = LocalNetwork.interfaceSubnets().map(\.address)
+        let bytes = try XCTUnwrap(addresses.first { $0.count == 4 && $0[0] != 127 }, "no network address on this Mac")
+        let address = bytes.map { String($0) }.joined(separator: ".")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let server = startedServer(directory: directory)
