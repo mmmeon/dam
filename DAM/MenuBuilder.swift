@@ -25,6 +25,26 @@ func buildStatusMenu(audio: AudioManager,
     let menu = NSMenu()
     let context = MenuContext(video: video, moonlight: moonlight, webStream: webStream, canMirror: canMirror(video: video))
 
+    // — The displays as they are, and their setups —
+    let setups = setupsItem()
+    if video.currentLayout().displayCount >= 2 {
+        let help = "Drag displays to arrange them. Hold a display over others, then " +
+                   "release, to mirror it on them. Drag a card off the back of a mirrored stack to " +
+                   "extend that display. Drag the square to a different " +
+                   "display to make it the main display."
+        let map = NSMenuItem()
+        map.view = MenuMapView(videoManager: video) { [weak setups] in setups.map(markSetupInEffect) }
+        map.view?.toolTip = help
+        menu.addItem(map)
+        let arrange = NSMenuItem(title: "Arrange Displays…",
+                                 action: #selector(AppDelegate.openArrangeDisplays(_:)),
+                                 keyEquivalent: "")
+        arrange.toolTip = help
+        menu.addItem(arrange)
+    }
+    menu.addItem(setups)
+    menu.addItem(.separator())
+
     // — Audio section —
     menu.addItem(sectionHeader("Audio Output"))
     if audio.devices.isEmpty {
@@ -175,17 +195,6 @@ func buildStatusMenu(audio: AudioManager,
     }
 
     menu.addItem(.separator())
-    if video.currentLayout().displayCount >= 2 {
-        let arrange = NSMenuItem(title: "Arrange Displays…",
-                                 action: #selector(AppDelegate.openArrangeDisplays(_:)),
-                                 keyEquivalent: "")
-        arrange.toolTip = "Drag displays to arrange them. Hold a display over others, then " +
-                          "release, to mirror it on them. Drag a card off the back of a mirrored stack to " +
-                          "extend that display. Drag the square to a different " +
-                          "display to make it the main display."
-        menu.addItem(arrange)
-    }
-    menu.addItem(setupsItem())
     menu.addItem(withTitle: "About \(AppIdentity.name)",
                  action: #selector(AppDelegate.openAbout(_:)),
                  keyEquivalent: "")
@@ -229,6 +238,15 @@ private func setupsItem() -> NSMenuItem {
     let item = NSMenuItem(title: "Setups", action: nil, keyEquivalent: "")
     item.submenu = submenu
     return item
+}
+
+/// Checks the setup in effect in the "Setups" item, for a change made while the menu is open.
+private func markSetupInEffect(_ item: NSMenuItem) {
+    let inEffect = SetupController.shared.inEffect()?.id
+    for setup in item.submenu?.items ?? [] {
+        guard let id = setup.representedObject as? UUID else { continue }
+        setup.state = id == inEffect ? .on : .off
+    }
 }
 
 /// A display's submenu: its name with its native aspect ratio, `info` on how it is

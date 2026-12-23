@@ -11,7 +11,7 @@ controller for displays and audio that supports:
   * resolution overrides using virtual displays
 
   * arrange * extend * mirror * optimize display
-      * drag to position in popup
+      * drag to position in popup or menu
          * relative positioning via menus
        * save setups and switch between them
          * command line for scripts (DAM help)

@@ -13,7 +13,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Combine
 import os.log
 
 private let hudLog = Logger(subsystem: AppIdentity.bundleID, category: "Arrange")
@@ -24,29 +23,18 @@ final class ArrangeDisplaysWindowController {
 
     private let videoManager: VideoManager
     private let map = DisplayMapView()
+    private let binding: DisplayMapBinding
     private var panel: HUDPanel?
-    private var cancellable: AnyCancellable?
     private var localMonitor: Any?
     private var globalMonitor: Any?
     /// The app to hand focus back to on close.
     private var previousApp: NSRunningApplication?
-    /// Whether a change came during a drag, to be read once it ends.
-    private var reloadPending = false
 
     init(videoManager: VideoManager) {
         self.videoManager = videoManager
-        map.onArrange = { [weak self] layout, main in self?.apply(layout, main: main) }
-        map.onMirror  = { [weak self] id, targets in self?.mirror(id, onto: targets) }
-        map.onExtend  = { [weak self] id, origin in self?.extend(id, to: origin) }
-        map.onCancel  = { [weak self] in self?.close(reason: "Esc in map") }
-        map.currentLayout = { [weak videoManager] in videoManager?.currentLayout() }
-        map.onDragEnded = { [weak self] in
-            guard let self, self.reloadPending else { return }
-            self.reload()
-        }
-        cancellable = videoManager.objectWillChange
-            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { [weak self] in self?.reload() }
+        binding = DisplayMapBinding(map, videoManager: videoManager)
+        binding.isShown = { [weak self] in self?.panel != nil }
+        map.onCancel = { [weak self] in self?.close(reason: "Esc in map") }
     }
 
     /// The panel's content: the map on the same material as the picker HUD.
@@ -68,46 +56,6 @@ final class ArrangeDisplaysWindowController {
         return content
     }
 
-    /// Re-reads the arrangement, or, while a drag is under way, once it ends.
-    private func reload() {
-        guard panel != nil else { return }
-        guard !map.isDragging else { reloadPending = true; return }
-        reloadPending = false
-        map.layout = videoManager.currentLayout()
-    }
-
-    /// Applies a drop. Like mirror and extend, it reloads once done, in place of a reload
-    /// held back during the drag.
-    private func apply(_ layout: DisplayLayout, main: CGDirectDisplayID?) {
-        reloadPending = false
-        videoManager.arrange(layout, main: main) { [weak self] result in
-            if case .failure(let error) = result {
-                SpeechSynthesizer.shared.announce(error.localizedDescription)
-            }
-            self?.reload()
-        }
-    }
-
-    private func mirror(_ id: CGDirectDisplayID, onto targets: [CGDirectDisplayID]) {
-        reloadPending = false
-        videoManager.mirror(placement: id, onto: targets, in: map.layout) { [weak self] result in
-            if case .failure(let error) = result {
-                SpeechSynthesizer.shared.announce(error.localizedDescription)
-            }
-            self?.reload()
-        }
-    }
-
-    private func extend(_ id: CGDirectDisplayID, to origin: CGPoint) {
-        reloadPending = false
-        videoManager.extend(member: id, to: origin) { [weak self] result in
-            if case .failure(let error) = result {
-                SpeechSynthesizer.shared.announce(error.localizedDescription)
-            }
-            self?.reload()
-        }
-    }
-
     /// Shows the HUD centred on the screen under the mouse.
     func show() {
         videoManager.refresh()
@@ -120,7 +68,7 @@ final class ArrangeDisplaysWindowController {
             p.setContentSize(size)
             panel = p
         }
-        reload()
+        binding.reload()
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
             let size = p.frame.size
@@ -181,6 +129,16 @@ final class ArrangeDisplaysWindowController {
 
 /// Draws the arrangement to scale and lets displays, and the main display's square, be dragged.
 final class DisplayMapView: NSView {
+
+    /// Whether it is the small one in the menu (see MenuMap.swift).
+    private let isCompact: Bool
+
+    init(isCompact: Bool = false) {
+        self.isCompact = isCompact
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// Called with the arrangement to apply once a drag ends: the layout the display was
     /// dropped into, and the display the square was dropped on, if it was.
@@ -245,15 +203,20 @@ final class DisplayMapView: NSView {
     private var fanTimer: Timer?
     private var fanTick: CFTimeInterval = 0
 
-    private static let padding: CGFloat = 24
+    private var padding: CGFloat { isCompact ? 6 : 24 }
     private static let maxScale: CGFloat = 0.25
     /// The picker HUD's palette, inverted: a display is a block of the label colour, and its
     /// name and the main display's square are cut out of it, showing the material.
     private static var block: NSColor { .labelColor }
-    private static let font = NSFont.systemFont(ofSize: 15, weight: .medium)
+    private func font(in rect: CGRect) -> NSFont {
+        let size: CGFloat = isCompact ? (rect.width < 70 ? 9 : 11) : (rect.width < 120 ? 11 : 15)
+        return .systemFont(ofSize: size, weight: .medium)
+    }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+    /// DAM isn't active while its menu is open, and the press would be lost.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func keyDown(with event: NSEvent) {
         if Int(event.keyCode) == kVK_Escape { onCancel?() } else { super.keyDown(with: event) }
@@ -267,10 +230,11 @@ final class DisplayMapView: NSView {
         let frames = layout.placements.map(\.frame)
         guard let first = frames.first else { return (1, .zero) }
         let union = frames.dropFirst().reduce(first) { $0.union($1) }
-        let pad = Self.padding
+        let pad = padding
         let available = NSSize(width: max(bounds.width - 2 * pad, 1), height: max(bounds.height - 2 * pad, 1))
         // Leave room around the arrangement for a display to be dragged outside it.
-        let largest = frames.map { max($0.width, $0.height) }.max() ?? 1
+        // Half of one in the menu's, which is small and follows a drag past its edge.
+        let largest = (frames.map { max($0.width, $0.height) }.max() ?? 1) * (isCompact ? 0.5 : 1)
         let scale = min(Self.maxScale,
                         available.width / (union.width + largest),
                         available.height / (union.height + largest))
@@ -423,8 +387,8 @@ final class DisplayMapView: NSView {
 
         let style = NSMutableParagraphStyle()
         style.alignment     = .center
-        style.lineBreakMode = .byTruncatingMiddle
-        let font = rect.width < 120 ? NSFont.systemFont(ofSize: 11, weight: .medium) : Self.font
+        style.lineBreakMode = isCompact ? .byTruncatingTail : .byTruncatingMiddle
+        let font = font(in: rect)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font, .foregroundColor: NSColor.black, .paragraphStyle: style,
         ]
@@ -443,9 +407,11 @@ final class DisplayMapView: NSView {
     }
 
     private func drawLabel(_ string: String, in rect: CGRect, attributes: [NSAttributedString.Key: Any]) {
-        let text = string as NSString
+        let inset = rect.insetBy(dx: isCompact ? 3 : 6, dy: isCompact ? 2 : 4)
+        // "iPad" says more than "iP…ay)" where "iPad (OpenDisplay)" doesn't fit.
+        let fits = (string as NSString).size(withAttributes: attributes).width <= inset.width
+        let text = (fits ? string : StreamingDisplayIdentity.device(in: string)) as NSString
         let size = text.size(withAttributes: attributes)
-        let inset = rect.insetBy(dx: 6, dy: 4)
         let labelRect = CGRect(x: inset.minX, y: inset.midY - size.height / 2,
                                width: inset.width, height: size.height)
         text.draw(with: labelRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
@@ -463,8 +429,8 @@ final class DisplayMapView: NSView {
         outline.stroke()
         let style = NSMutableParagraphStyle()
         style.alignment     = .center
-        style.lineBreakMode = .byTruncatingMiddle
-        let font = rect.width < 120 ? NSFont.systemFont(ofSize: 11, weight: .medium) : Self.font
+        style.lineBreakMode = isCompact ? .byTruncatingTail : .byTruncatingMiddle
+        let font = font(in: rect)
         drawLabel(placement.name, in: rect, attributes: [
             .font: font, .foregroundColor: Self.block, .paragraphStyle: style,
         ])
@@ -500,9 +466,9 @@ final class DisplayMapView: NSView {
         hoveredStack = id
         guard fanTimer == nil else { return }
         fanTick = CACurrentMediaTime()
-        fanTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            self?.stepFan()
-        }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.stepFan() }
+        RunLoop.main.add(timer, forMode: .common)
+        fanTimer = timer
     }
 
     /// Moves every stack's fan toward its target, the hovered one out and the rest in,
@@ -528,6 +494,20 @@ final class DisplayMapView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        pickUp(with: event)
+        // A menu sends no drag outside the view, nor a release over another item.
+        guard isCompact, isDragging else { return }
+        while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture,
+                                           inMode: .eventTracking, dequeue: true) {
+            if next.type == .leftMouseUp { return mouseUp(with: next) }
+            mouseDragged(with: next)
+        }
+        // The menu has gone, and its window with it.
+        drag = nil
+        endHold()
+    }
+
+    private func pickUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         dragMoved = false
         if let (id, set) = stackMember(at: point) {
@@ -631,12 +611,14 @@ final class DisplayMapView: NSView {
             endHold()
         } else if !mirrorArmed {
             holdTimer?.invalidate()
-            holdTimer = Timer.scheduledTimer(withTimeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
+            let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
                 guard let self, self.isDragging, !self.under.isEmpty else { return }
                 self.mirrorArmed = true
                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                 self.needsDisplay = true
             }
+            RunLoop.main.add(timer, forMode: .common)
+            holdTimer = timer
         }
     }
 
