@@ -64,7 +64,7 @@ jobs:
           name: test-results
           path: build/TestResults.xcresult
 
-      - name: Build (Release, ad-hoc signed, arm64 + x86_64)
+      - name: Build (Release, ad-hoc signed for now, arm64 + x86_64)
         run: |
           # Nightlies keep the project's MARKETING_VERSION.
           version=()
@@ -81,6 +81,13 @@ jobs:
             "${version[@]}" \
             build
 
+      # the tests and the builds never see the key: only the signing steps do
+      - name: Sign with DAM's own certificate
+        env:
+          DAM_SIGNING_P12: ${{ secrets.DAM_SIGNING_P12 }}
+          DAM_SIGNING_PASSWORD: ${{ secrets.DAM_SIGNING_PASSWORD }}
+        run: tools/release/sign build/dd/Build/Products/Release/DAM.app
+
       - name: Package
         run: |
           mkdir -p dist stage
@@ -90,7 +97,7 @@ jobs:
             "dist/DAM-${NAME}.dmg"
           (cd dist && shasum -a 256 *.dmg > SHA256SUMS)
 
-      - name: Build and package Debug (nightly only)
+      - name: Build Debug (nightly only)
         if: github.ref_type == 'branch'
         run: |
           xcodebuild -project DAM.xcodeproj -scheme DAM \
@@ -101,6 +108,17 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
             DEVELOPMENT_TEAM= \
             build
+
+      - name: Sign Debug
+        if: github.ref_type == 'branch'
+        env:
+          DAM_SIGNING_P12: ${{ secrets.DAM_SIGNING_P12 }}
+          DAM_SIGNING_PASSWORD: ${{ secrets.DAM_SIGNING_PASSWORD }}
+        run: tools/release/sign build/dd-debug/Build/Products/Debug/DAM.app
+
+      - name: Package Debug
+        if: github.ref_type == 'branch'
+        run: |
           mkdir -p stage-debug
           ditto build/dd-debug/Build/Products/Debug/DAM.app stage-debug/DAM.app
           ln -s /Applications stage-debug/Applications
@@ -113,6 +131,16 @@ jobs:
         with:
           subject-path: dist/DAM-*.dmg
 
+      - name: Write how to check and open it
+        run: |
+          cat > notes.md <<END
+          DAM isn't notarized by Apple, so macOS blocks it the first time. Check the download first:
+
+              gh attestation verify --repo $GITHUB_REPOSITORY DAM-$NAME.dmg
+
+          Then open DAM once, and allow it under System Settings > Privacy & Security > Open Anyway.
+          END
+
       - name: Publish GitHub release
         if: github.ref_type == 'tag'
         env:
@@ -120,7 +148,7 @@ jobs:
         run: |
           gh release create "$NAME" dist/* \
             --title "DAM ${NAME}" \
-            --generate-notes
+            --notes-file notes.md --generate-notes
 
       - name: Publish nightly pre-release
         if: github.ref_type == 'branch'
@@ -132,4 +160,6 @@ jobs:
             --target "$GITHUB_SHA" \
             --prerelease --latest=false \
             --title "DAM nightly" \
-            --notes "built from ${GITHUB_SHA::7}."
+            --notes "built from ${GITHUB_SHA::7}.
+
+          $(cat notes.md)"

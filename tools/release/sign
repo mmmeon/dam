@@ -1,0 +1,61 @@
+#!/bin/zsh
+#
+#  sign
+#
+#  Signs a built DAM.app again with DAM's self-signed certificate (tools/release/dam.pem), so
+#  that every release has the same identity and macOS keeps the permissions given to the last
+#  one: an ad hoc signature is a new identity with each build. It isn't a Developer ID:
+#  Gatekeeper still blocks the first launch, and the AWDL helper, which trusts only its own
+#  Apple team, still doesn't serve.
+#
+#    DAM_SIGNING_P12=<base64> DAM_SIGNING_PASSWORD=<password> tools/release/sign DAM.app...
+#
+#  The key goes in a keychain of its own, deleted at the end. Fails, rather than leave an app
+#  signed ad hoc, when the key is missing or isn't dam.pem's.
+#
+
+set -eu
+setopt pipefail extendedglob
+
+here=${0:A:h}
+(( $# )) || { print -u2 "usage: tools/release/sign DAM.app..."; exit 2 }
+[[ -n ${DAM_SIGNING_P12:-} && -n ${DAM_SIGNING_PASSWORD:-} ]] ||
+    { print -u2 "sign: DAM_SIGNING_P12 and DAM_SIGNING_PASSWORD aren't set"; exit 1 }
+
+# The certificate's SHA-1, as codesign names identities.
+hash=$(openssl x509 -in $here/dam.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g' | tr A-F a-f)
+
+work=$(mktemp -d ${TMPDIR:-/tmp}/dam-sign.XXXXXX)
+keychain=$work/sign.keychain-db
+searched=(${(f)"$(security list-keychains -d user | sed 's/^ *"//; s/"$//')"})
+cleanup() {
+    security list-keychains -d user -s $searched || true
+    security delete-keychain $keychain 2>/dev/null || true
+    rm -rf $work
+}
+trap cleanup EXIT
+
+password=$(openssl rand -hex 16)
+(umask 077; print -rn -- $DAM_SIGNING_P12 | openssl base64 -d -A > $work/key.p12)
+security create-keychain -p $password $keychain
+security set-keychain-settings $keychain
+security unlock-keychain -p $password $keychain
+security import $work/key.p12 -f pkcs12 -k $keychain -P $DAM_SIGNING_PASSWORD -T /usr/bin/codesign >/dev/null
+security set-key-partition-list -S apple-tool:,apple: -s -k $password $keychain >/dev/null
+security list-keychains -d user -s $keychain $searched
+security find-identity $keychain | grep -i $hash >/dev/null ||
+    { print -u2 "sign: the key given isn't the one of tools/release/dam.pem"; exit 1 }
+
+for app in $@; do
+    # what is inside first: the app's signature covers it
+    # (the login agent, the AWDL helper, and a Debug build's own libraries)
+    for code in $app/Contents/MacOS/*~*/DAM(.) $app; do
+        codesign --force --sign $hash --keychain $keychain --timestamp=none \
+            --preserve-metadata=identifier,entitlements,flags $code
+        # the identity macOS remembers must be the certificate, not this build's hash
+        codesign --display --requirements - $code 2>/dev/null | grep -i "certificate .*H\"$hash\"" >/dev/null ||
+            { print -u2 "sign: $code isn't identified by the certificate"; exit 1 }
+    done
+    codesign --verify --deep --strict $app
+    print "signed $app"
+done
