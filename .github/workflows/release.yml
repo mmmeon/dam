@@ -95,7 +95,6 @@ jobs:
           ln -s /Applications stage/Applications
           hdiutil create -volname DAM -srcfolder stage -format UDZO -ov \
             "dist/DAM-${NAME}.dmg"
-          (cd dist && shasum -a 256 *.dmg > SHA256SUMS)
 
       - name: Build Debug (nightly only)
         if: github.ref_type == 'branch'
@@ -124,7 +123,6 @@ jobs:
           ln -s /Applications stage-debug/Applications
           hdiutil create -volname DAM -srcfolder stage-debug -format UDZO -ov \
             "dist/DAM-${NAME}-debug.dmg"
-          (cd dist && shasum -a 256 *.dmg > SHA256SUMS)
 
       - name: Attest build provenance
         uses: actions/attest@v4
