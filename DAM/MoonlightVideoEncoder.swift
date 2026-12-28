@@ -19,6 +19,10 @@
 //  it (`lowLatency`). Asking the encoder to complete a frame would also bring it out at
 //  once, but starts the next afresh as a keyframe.
 //
+//  Any encoder may also leave a frame out to keep to its bitrate. When no other follows, as
+//  when the screen goes still, that picture is given again in the same way until it comes
+//  out, or the client would go on showing the one before it (see EncoderPictures).
+//
 //  What differs between codecs is kept in VideoCodec: the encoder's type and profile, how
 //  a NAL unit names its type, and the order of the parameter sets. A Mac 2017 or later
 //  encodes HEVC in hardware; none encodes AV1 (Apple's media engines only decode it), so
@@ -292,6 +296,37 @@ enum VideoCodec: String, CaseIterable {
     }
 }
 
+/// What became of the pictures given to an encoder, to tell whether the last must be given
+/// again to reach the client: while one is still held, or when none has come out since one
+/// was left out or failed on.
+struct EncoderPictures {
+    /// Pictures lost in a row after which the last is no longer given again, so an encoder
+    /// that has stopped working isn't kept at it; about half a second's at 60 fps.
+    static let mostLost = 30
+
+    /// Frames given and not yet handed back, not counting pictures given again.
+    private var held = 0
+    /// Pictures lost since one last came out, those given again included.
+    private var lost = 0
+
+    /// Whether the last picture was lost, with none after it out yet.
+    var isLastLost: Bool { lost > 0 }
+
+    /// Whether to give the last picture again, should no other follow it.
+    var needsRepeat: Bool { held > 0 || (isLastLost && lost < Self.mostLost) }
+
+    /// A picture goes to the encoder; `isRepeat` for one given again.
+    mutating func given(isRepeat: Bool) {
+        if !isRepeat { held += 1 }
+    }
+
+    /// The encoder is done with a picture: it `cameOut`, or was left out or failed on.
+    mutating func done(isRepeat: Bool, cameOut: Bool) {
+        if !isRepeat { held -= 1 }
+        lost = cameOut ? 0 : lost + 1
+    }
+}
+
 final class MoonlightVideoEncoder {
 
     struct Settings: Equatable {
@@ -375,9 +410,8 @@ final class MoonlightVideoEncoder {
     private var busy = false
     private var waiting: [(CVPixelBuffer, CMTime)] = []
     private var keyFrameRequested = true
-    /// Frames given to the encoder and not yet handed back, not counting pictures given
-    /// again to nudge them out; under `lock`.
-    private var pending = 0
+    /// What became of the pictures given to the encoder; under `lock`.
+    private var pictures = EncoderPictures()
     /// Frames the encoder dropped or failed on; under `lock`.
     private var dropped = 0
     /// Counts frames given to the encoder, to tell whether another came after one; on the encoding thread.
@@ -557,14 +591,22 @@ final class MoonlightVideoEncoder {
     /// Gives the encoder the last picture again a nudge's delay from now, unless another
     /// was given meanwhile, for as long as a frame given to it is still held: once for an
     /// encoder that holds one frame, as H.264's does, and twice for one that holds two, as
-    /// HEVC's does on the Intel test Mac.
+    /// HEVC's does on the Intel test Mac. The same when the encoder left the last picture
+    /// out, until it comes out; as a keyframe if one is still asked for, as it is when the
+    /// one left out was to be one.
     private func nudge(after generation: Int) {
         queue.asyncAfter(deadline: .now() + nudgeDelay) { [weak self] in
             guard let self, self.submissions == generation, let last = self.lastBuffer else { return }
             self.lock.lock()
-            let held = self.pending > 0
+            let needed = self.pictures.needsRepeat
+            let key = needed && self.pictures.isLastLost && self.keyFrameRequested
+            if key { self.keyFrameRequested = false }
             self.lock.unlock()
-            guard held, self.submit(last, at: self.lastTime, keyFrame: false, counted: false) else { return }
+            guard needed else { return }
+            guard self.submit(last, at: self.lastTime, keyFrame: key, counted: false) else {
+                if key { self.requestKeyFrame() }
+                return
+            }
             self.nudge(after: self.submissions)
         }
     }
@@ -579,31 +621,31 @@ final class MoonlightVideoEncoder {
         submissions += 1
         let options = keyFrame ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
         let submitted = DispatchTime.now().uptimeNanoseconds
-        if counted {
-            lock.lock()
-            pending += 1
-            lock.unlock()
-        }
+        lock.lock()
+        pictures.given(isRepeat: !counted)
+        lock.unlock()
         let status = VTCompressionSessionEncodeFrame(session, imageBuffer: buffer, presentationTimeStamp: rising,
                                                      duration: .invalid, frameProperties: options,
                                                      infoFlagsOut: nil) { [weak self] status, flags, sample in
             guard let self else { return }
-            if counted {
-                self.lock.lock()
-                self.pending -= 1
-                self.lock.unlock()
-            }
             guard status == noErr, !flags.contains(.frameDropped), let sample,
                   let (sets, _) = Self.parameterSets(sample), var units = Self.nalUnits(sample) else {
-                if counted {
-                    self.lock.lock()
-                    self.dropped += 1
-                    self.lock.unlock()
+                // At once, so a nudge never finds the picture lost without its keyframe asked for.
+                self.lock.lock()
+                self.pictures.done(isRepeat: !counted, cameOut: false)
+                if counted { self.dropped += 1 }
+                if keyFrame { self.keyFrameRequested = true }
+                self.lock.unlock()
+                if status == noErr, flags.contains(.frameDropped) {
+                    veLog.debug("the encoder left out a \(counted ? "frame" : "repeat", privacy: .public)")
+                } else {
+                    veLog.error("encode: \(status)")
                 }
-                veLog.error("encode: \(status)")
-                if keyFrame { self.requestKeyFrame() }
                 return
             }
+            self.lock.lock()
+            self.pictures.done(isRepeat: !counted, cameOut: true)
+            self.lock.unlock()
             let isKeyFrame = Self.isKeyFrame(sample)
             if let oneReference = self.oneReference {
                 // Parameter sets go in too, to read the slices by; they come out as they are.
@@ -626,12 +668,10 @@ final class MoonlightVideoEncoder {
         }
         guard status == noErr else {
             veLog.error("encode frame: \(status)")
-            if counted {
-                lock.lock()
-                pending -= 1
-                dropped += 1
-                lock.unlock()
-            }
+            lock.lock()
+            pictures.done(isRepeat: !counted, cameOut: false)
+            if counted { dropped += 1 }
+            lock.unlock()
             return false
         }
         return true

@@ -159,6 +159,54 @@ final class MoonlightVideoEncoderTests: XCTestCase {
         XCTAssertLessThan(median, 2 * 1000 / 60, "slower than two frames at 60 Hz")
     }
 
+    // MARK: Pictures the encoder leaves out
+
+    func testAPictureIsGivenAgainWhileOneIsHeld() {
+        var pictures = EncoderPictures()
+        XCTAssertFalse(pictures.needsRepeat, "nothing given yet")
+        pictures.given(isRepeat: false)
+        XCTAssertTrue(pictures.needsRepeat)
+        pictures.given(isRepeat: true)
+        pictures.done(isRepeat: false, cameOut: true)
+        XCTAssertFalse(pictures.needsRepeat, "the repeat itself is not waited for")
+    }
+
+    /// The screen going still on a picture the encoder left out: the client would keep
+    /// showing the one before it.
+    func testAPictureLeftOutIsGivenAgainUntilItComesOut() {
+        var pictures = EncoderPictures()
+        pictures.given(isRepeat: false)
+        pictures.done(isRepeat: false, cameOut: false)
+        XCTAssertTrue(pictures.needsRepeat)
+        XCTAssertTrue(pictures.isLastLost)
+        pictures.given(isRepeat: true)
+        pictures.done(isRepeat: true, cameOut: false)
+        XCTAssertTrue(pictures.needsRepeat, "the repeat was left out too")
+        pictures.given(isRepeat: true)
+        pictures.done(isRepeat: true, cameOut: true)
+        XCTAssertFalse(pictures.needsRepeat)
+        XCTAssertFalse(pictures.isLastLost)
+    }
+
+    func testAnEncoderThatLosesEverythingIsNotKeptAtIt() {
+        var pictures = EncoderPictures()
+        pictures.given(isRepeat: false)
+        pictures.done(isRepeat: false, cameOut: false)
+        var repeats = 0
+        while pictures.needsRepeat, repeats < 1000 {
+            pictures.given(isRepeat: true)
+            pictures.done(isRepeat: true, cameOut: false)
+            repeats += 1
+        }
+        XCTAssertEqual(repeats, EncoderPictures.mostLost - 1)
+        // One that comes out after all starts the count over.
+        pictures.given(isRepeat: false)
+        pictures.done(isRepeat: false, cameOut: true)
+        pictures.given(isRepeat: false)
+        pictures.done(isRepeat: false, cameOut: false)
+        XCTAssertTrue(pictures.needsRepeat)
+    }
+
     // MARK: Low-latency rate control
 
     func testLowLatencyHandsAFrameBackWithoutANudge() throws {

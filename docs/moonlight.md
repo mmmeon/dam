@@ -389,6 +389,9 @@ them as HID events, one injector per stream:
 - **Nudge:** the encoder holds each frame until the next one arrives. So if no new frame
   follows within 1.25 frame times, DAM resubmits the last picture to flush it, again
   every 1.25 frame times while the frame is still held (HEVC on the test Mac needs two).
+  A last picture the encoder left out to keep to its bitrate is resubmitted the same way,
+  low-latency encoding included, until it comes out or 30 in a row are lost. Not yet seen
+  on a Mac; the log says "the encoder left out a frame".
 - **Low-latency encoding (default for Moonlight):** Apple's low-latency rate control returns each frame
   as soon as it is encoded, so no nudge is needed. On the Intel test Mac it marks frames
   long-term and predicts from them, which FFmpeg (Moonlight everywhere, mpv, ffplay, VLC)
